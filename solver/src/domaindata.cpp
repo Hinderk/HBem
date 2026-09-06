@@ -31,12 +31,12 @@ DomainData::DomainData( void ) :
 
   Log( NULL ) ,
   LogLevel( HBEM_DEFAULT_VERBOSITY ) ,
-  ModulePath () ,
+  FilePath() ,
   Name() ,
   Points() ,
   Segments() ,
   Patches() ,
-  DomainId() ,
+  ExteriorDomain( 0 ) ,
   Module() ,
   Registry()
 {
@@ -178,7 +178,7 @@ int DomainData::Unload( void )
 
 
 
-int DomainData::Read( const char *File, const char *Path )
+int DomainData::Read( const char *File )
 {
   int state = HBEM_FAILED_TO_OPEN_FILE ;
   FILE *Input = NULL ;
@@ -189,8 +189,11 @@ int DomainData::Read( const char *File, const char *Path )
   Line2D Segment ;
   Boundary2D Border ;
   Domain2D Patch ;
-  if ( Open( Input, FileName, File, "r", Path ) == 0 )
+  if ( Open( Input, FileName, File, "r", FilePath.c_str() ) == 0 )
   {
+    std::string msg( "Reading input file: " ) ;
+    msg += FileName ;
+    LogInfo( msg.c_str(), 1 ) ;
     size_t length = 0 ;
     ssize_t nread = 0 ;
     int step = 0 ;
@@ -289,10 +292,12 @@ int DomainData::Read( const char *File, const char *Path )
       {
         state = HBEM_INVALID_DOMAIN_DATA ;
         int n = sscanf( buffer, "%i", &DomainIndex ) ;
-        if ( n < 1 || DomainIndex < 1 )  break ;
+        if ( n < 1 )  break ;
+        state = SetExteriorDomain( DomainIndex ) ;
+        if ( state ) break ;
+        DomainIndex = abs( DomainIndex ) ;
         state = HBEM_DUPLICATE_DOMAIN_DATA ;
         if ( Patches.count( DomainIndex ) > 0 )  break ;
-        DomainId.push_back( DomainIndex ) ;
         Patch.Boundaries.clear() ;
       }
       else if ( step == 16 && strcmp( buffer, ".constant:" ) )  break ;
@@ -432,7 +437,10 @@ int DomainData::Write( const char *File ) const
     }
     for ( const auto &p : Patches )
     {
-      fprintf( Out, "\n.domain:\n%i\n.constant:", p.first ) ;
+      if ( ExteriorDomain == p.first )
+        fprintf( Out, "\n.domain:\n%i\n.constant:", - p.first ) ;
+      else
+        fprintf( Out, "\n.domain:\n%i\n.constant:", p.first ) ;
       fprintf( Out, "\n%+16.12e", p.second.epsilon ) ;
       for ( const auto &b : p.second.Boundaries )
       {
@@ -459,6 +467,22 @@ int DomainData::Write( const char *File ) const
     return 0 ;
   }
   return HBEM_FAILED_TO_WRITE_FILE ;
+}
+
+
+
+int DomainData::SetExteriorDomain( int DomainId )
+{
+  if ( DomainId > 0 )  return 0 ;
+  if ( DomainId < 0 )
+  {
+    if ( ExteriorDomain > 0 )
+      return HBEM_MULTIPLE_EXTERIOR_DOMAINS ;
+    ExteriorDomain = - DomainId ;
+    return 0 ;
+  }
+  ExteriorDomain = 0 ;
+  return HBEM_INVALID_DOMAIN_DATA ;
 }
 
 
@@ -498,17 +522,16 @@ int DomainData::Search( const char *Path )
 {
   if ( Path )
   {
-    ModulePath += ':' ;
-    ModulePath += Path ;
+    FilePath += ':' ;
+    FilePath += Path ;
   }
   else
   {
     const char *env = getenv( HBEM_SHELL_ENV_SEARCHPATH ) ;
-    ModulePath.clear() ;
-    if ( Path )  ModulePath = env ;
+    FilePath.clear() ;
+    if ( Path )  FilePath = env ;
   }
-  if ( ModulePath.length() < HBEM_MAX_FILE_PATH_LENGTH )
-    return 0 ;
+  if ( FilePath.length() < HBEM_MAX_FILE_PATH_LENGTH )  return 0 ;
   return HBEM_ILLEGAL_SEARCHPATH ;
 }
 
@@ -645,7 +668,9 @@ int DomainData::CreateMesh( MeshData &Mesh, double MeshWidth )
     VertexData.State = 0 ;
     Mesh.Clear() ;
     Mesh.SetName( Name ) ;
-    int state ;
+    Mesh.AddExteriorDomain( ExteriorDomain ) ;
+    int state = 0 ;
+    for ( const auto &V : Points )  Mesh.AddPoint( V.second ) ;
     for ( const auto &P : Patches )
     {
       msg << "Start processing patch:  " << P.first ;
@@ -660,15 +685,16 @@ int DomainData::CreateMesh( MeshData &Mesh, double MeshWidth )
         VertexData.CurrentBoundary = B.first ;
         if ( B.second.f.size() )
         {
-          state = Discard( VertexData.f0 ) ;
-          if ( state )  return state ;
-          state = Create( VertexData.f0, B.second.f.c_str() ) ;
-          if ( state )
+          int error = Discard( VertexData.f0 ) ;
+          if ( error )  return error ;
+          error = Create( VertexData.f0, B.second.f.c_str() ) ;
+          if ( error )
           {
             msg << "Requested entity unavailble:  " << B.second.f ;
             LogAlert( msg, 3 ) ;
             LogAlert( "Ignoring boundary conditions ...", 3 ) ;
             VertexData.f0 = NULL ;
+            state = error ;
           }
           else
           {

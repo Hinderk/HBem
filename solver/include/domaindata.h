@@ -27,7 +27,7 @@ class DomainData {
 
     int Load( const char *Dir ) ;
     int Write( const char *File ) const ;
-    int Read( const char *File, const char *Path = NULL ) ;
+    int Read( const char *File ) ;
     int SetLog( FILE *LogFile ) ;
     int ChangeLogLevel( int NewLevel ) ;
     int Start( void ) ;
@@ -46,6 +46,7 @@ class DomainData {
     int Discard( const BEM_Function *f ) ;
     int Unload( void ) ;
     int Load( const char *Name, const Service_t *Service ) ;
+    int SetExteriorDomain( int DomainId ) ;
     int TraceBoundary( MeshData &Mesh, HBEM::Container &VertexData ) ;
 
   private:
@@ -53,14 +54,15 @@ class DomainData {
     int LogLevel ;
     FILE *Log ;
 
-    std::string                               ModulePath ;
+    std::string                               FilePath ;
     std::string                               Name ;
 
     std::map< int, HBEM::Point2D >            Points ;
     std::map< int, HBEM::Line2D >             Segments ;
 
     std::map< int, HBEM::Domain2D >           Patches ;
-    std::vector< int >                        DomainId ;
+
+    int                                       ExteriorDomain ;
 
     std::list< std::shared_ptr<BEM_Plugin> >  Module ;
     std::map< std::string, Plugin_t >         Registry ;

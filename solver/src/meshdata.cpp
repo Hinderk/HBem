@@ -11,6 +11,7 @@
 #include "meshdata.h"
 
 using namespace HBEM ;
+using namespace std ;
 
 
 
@@ -50,15 +51,6 @@ static double DL( const Point2D q, const PointData &p )
 
 
 
-extern "C" int Compare_uint32_t( const void *a, const void *b )
-{
-  const uint32_t aval = *( (uint32_t*) a ) ;
-  const uint32_t bval = *( (uint32_t*) b ) ;
-  return aval < bval ? -1 : bval < aval ? 1 : 0 ;
-}
-
-
-
 MeshData::MeshData() :
 
   xa( + DBL_MAX ) ,
@@ -67,8 +59,7 @@ MeshData::MeshData() :
   yo( - DBL_MAX ) ,
   Panel() ,
   Edge() ,
-  Domains( 0 ) ,
-  DomainId( NULL ) {}
+  ExteriorDomain( 0 ) {}
 
 
 
@@ -78,9 +69,7 @@ void MeshData::Clear( void )
   Edge.clear() ;
   xa = ya = DBL_MAX ;
   xo = yo = - DBL_MAX ;
-  if ( Domains > 0 )  delete[] DomainId ;
-  Domains = 0 ;
-  DomainId = NULL ;
+  ExteriorDomain = 0 ;
 }
 
 
@@ -88,10 +77,6 @@ void MeshData::Clear( void )
 void MeshData::AddPanel( const PointData &NewPanel )
 {
   Panel.push_back( NewPanel ) ;
-  xa = NewPanel.midpoint.x < xa ? NewPanel.midpoint.x : xa ;
-  xo = NewPanel.midpoint.x > xo ? NewPanel.midpoint.x : xo ;
-  ya = NewPanel.midpoint.y < ya ? NewPanel.midpoint.y : ya ;
-  yo = NewPanel.midpoint.y > yo ? NewPanel.midpoint.y : yo ;
 }
 
 
@@ -103,10 +88,26 @@ void MeshData::AddEdge( const EdgeData &NewEdge )
 
 
 
+void MeshData::AddPoint( const Point2D &p )
+{
+  xa = p.x < xa ? p.x : xa ;
+  xo = p.x > xo ? p.x : xo ;
+  ya = p.y < ya ? p.y : ya ;
+  yo = p.y > yo ? p.y : yo ;
+}
+
+
+
+void MeshData::AddExteriorDomain( int DomainId )
+{
+  ExteriorDomain = DomainId ;
+}
+
+
+
 bool MeshData::MatchPanel( void )
 {
   sort( Panel.begin(), Panel.end(), SegmentsOrdered ) ;
-  bool BCok = true ;
   PointData *p0 = NULL ;
   for ( auto &p : Panel )
   {
@@ -122,27 +123,15 @@ bool MeshData::MatchPanel( void )
       p.epsilon_m = pold -> epsilon ;
       pold -> epsilon_m = p.epsilon ;
     }
-    BCok &= p.interface || p.valid_bc ;
   }
   sort( Panel.begin(), Panel.end() ) ;
+  bool BCok = true ;
+  for ( const auto &p : Panel )
+  {
+    BCok &= p.interface || p.valid_bc ;
+  }
   return BCok ;
 }
-
-
-/*
-void MeshData::InitDomains( const std::vector< int > &Mapping )
-{
-  if ( Domains > 0 )  delete[] DomainId ;
-  Domains = Mapping.size() ;
-  DomainId = NULL ;
-  if ( Domains > 0 )
-  {
-    DomainId = new uint32_t[ Domains ] ;
-    auto Hold( Mapping ) ;
-    sort( Hold.begin(), Hold.end() ) ;
-    for ( int n = 0 ; n < Domains ; n++ )  DomainId[ n ] = Hold[ n ] ;
-  }
-}  */
 
 
 
@@ -162,8 +151,8 @@ int MeshData::Assemble( Matrix &A, Vector &f ) const
         A( nc, Q.index + 1 ) = - SL( P.midpoint, Q ) ;
       }
     }
-    if ( P.interface )
-    {
+    if ( P.index < P.match )      // Don't visit interface
+    {                             // panels twice ...
       nc ++ ;
       A( nc, P.index ) = 1.0 ;
       A( nc, P.match ) = -1.0 ;
@@ -171,7 +160,7 @@ int MeshData::Assemble( Matrix &A, Vector &f ) const
       A( nc, P.index + 1 ) = P.epsilon ;
       A( nc, P.match + 1 ) = P.epsilon_m ;
     }
-    else
+    else if ( P.valid_bc )        // TODO: problem treatment?
     {
       nc ++ ;
       A( nc, P.index ) = P.c0 ;
@@ -186,18 +175,25 @@ int MeshData::Assemble( Matrix &A, Vector &f ) const
 
 
 
-int MeshData::Query( const Point2D &p0, Position *loc ) const
+int MeshData::Query( const Point2D &p0, vector< Position > &loc ) const
 {
+  loc.clear() ;
   int CurrentDomain = 0 ;
+  int CurrentBoundary = 0 ;
   int Winding = 0 ;
-  int i = 0 ;
+  bool Hole = false ;
   for ( const auto &e : Edge )
   {
     if ( CurrentDomain < e.domain )
     {
-      if ( Winding && i < 1 )  return CurrentDomain ;
+      if ( Winding > 0 && loc.empty() )  return CurrentDomain ;
       Winding = 0 ;
       CurrentDomain = e.domain ;
+    }
+    if ( CurrentBoundary < e.boundary )
+    {
+      if ( Winding )  Hole = true ;
+      CurrentBoundary = e.boundary ;
     }
     if ( p0.y < e.start.y + FLT_EPSILON )
     {
@@ -210,13 +206,13 @@ int MeshData::Query( const Point2D &p0, Position *loc ) const
         {
           const double dx = p0.x - e.start.x ;
           const double dy = p0.y - e.start.y ;
-          loc[ i ] = e ;
-          loc[ i ++ ].arclen += dy * e.normal.x - dx * e.normal.y ;
+          loc.push_back( e ) ;
+          loc.back().arclen += dy * e.normal.x - dx * e.normal.y ;
         }
       }
       else if ( p0.dist( e.start ) < FLT_EPSILON )  // TODO: Are there
       {                                             // other edge cases
-        loc[ i ++ ] = e ;                           // to consider?
+        loc.push_back( e ) ;                        // to consider?
       }
     }
     else if ( p0.y < e.end.y + FLT_EPSILON )
@@ -228,12 +224,17 @@ int MeshData::Query( const Point2D &p0, Position *loc ) const
       {
         const double dx = p0.x - e.start.x ;
         const double dy = p0.y - e.start.y ;
-        loc[ i ] = e ;
-        loc[ i ++ ].arclen += dy * e.normal.x - dx * e.normal.y ;
+        loc.push_back( e ) ;
+        loc.back().arclen += dy * e.normal.x - dx * e.normal.y ;
       }
     }
   }
-  return i ? - i : Winding ? CurrentDomain : 0 ;
+  if ( loc.empty() )
+  {
+    int Outside = Hole || Winding ? 0 : ExteriorDomain ;
+    return Winding > 0 ? CurrentDomain : Outside ;
+  }
+  return - loc.size() ;
 }
 
 
@@ -257,7 +258,7 @@ int MeshData::ComputeAreaData( AreaData &A0, const Vector &x ) const
   const uint64_t LayerSize = A0.rows * A0.columns ;
   A0.domain = new uint32_t[ LayerSize ] ;
   A0.potential = new double[ LayerSize ] ;
-  Position Location[ 1024 ] ;   
+  vector< Position > Location ;
   double xc = A0.xa ;
   for ( uint32_t k = 0 ; k < A0.columns ; k ++ )
   {

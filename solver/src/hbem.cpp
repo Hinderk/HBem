@@ -5,6 +5,7 @@
 
 #include "domaindata.h"
 #include "stopwatch.h"
+#include "defines.h"
 #include "meshdata.h"
 #include "matrix.h"
 #include "vector.h"
@@ -24,22 +25,24 @@ int main( int argc, const char *argv[] )
   int VOLUME = Opts -> AddOption( "result.dat", "-o", "--output", "file" ) ;
   int INPUT = Opts -> AddOption( "", "-i", "--input", "file" ) ;
   int LOGFILE = Opts -> AddOption( "", "-l", "--log", "file" ) ;
-  int PLUGIN = Opts -> AddOption( "", "-m", "--module", "path" ) ;
-  int SEARCH = Opts -> AddOption( "", "-s", "--search", "path" ) ;
+  int PLUGIN = Opts -> AddOption( "", "-m", "--modulepath", "path" ) ;
+  int SEARCH = Opts -> AddOption( ".", "-s", "--searchpath", "path" ) ;
   int MESH = Opts -> AddOption( 0.05d, "-w", "--meshsize", "width" ) ;
   int WIDTH = Opts -> AddOption( 0.01d, "-p", "--panelsize", "length" ) ;
+  int MODULE = Opts -> AddOption( false, "-u", "--usemodules" ) ;
   int USAGE = Opts -> AddOption( false, "-?", "--help" ) ;
   Opts -> UseDefault( LOGLVL, true ) ;
   Opts -> UseDefault( VOLUME, true ) ;
   Opts -> UseDefault( MESH, true ) ;
   Opts -> UseDefault( WIDTH, true ) ;
+  Opts -> UseDefault( SEARCH, true ) ;
   int State = Opts -> Parse() ;
   OptionValue Opt ;
   if ( State || Opts -> QueryOption( Opt, USAGE ) )
   {
-    char Buffer[ 256 ], Output[ 256 ] ;
-    Opts -> Usage( Buffer, 256 ) ;
-    Opts -> Prettify( Output, Buffer, 256 ) ;
+    char Buffer[ 512 ], Output[ 512 ] ;
+    Opts -> Usage( Buffer, 512 ) ;
+    Opts -> Prettify( Output, Buffer, 512 ) ;
     fprintf( stdout, "%s\n", Output ) ;
     return 0 ;
   }
@@ -53,16 +56,24 @@ int main( int argc, const char *argv[] )
     BEMData.SetLog( Out ) ;
   }
   FILE *Log = Out ? Out : stdout ;
+  int counter = Opts -> QueryOption( Opt, INPUT ) ;
+  if ( counter < 1 )
+  {
+    fprintf( Log, "#E No domain files specified -- Aborting.\n" ) ;
+    if ( Out )  fclose( Out ) ;
+    return HBEM_NO_INPUT_FILES_SPECIFIED ;
+  }
   BEMData.Start() ;
-  int counter = Opts -> QueryOption( Opt, PLUGIN ) ;
   std::string ModulePath ;
+  counter = Opts -> QueryOption( Opt, PLUGIN ) ;
   while ( counter > 0 )
   {
     ModulePath += ":" ;
     ModulePath += (const char *) Opt ;
     counter = Opts -> NextOption( Opt ) ;
   }
-  BEMData.Load( ModulePath.c_str() ) ;
+  if ( Opts -> QueryOption( Opt, MODULE ) )
+    BEMData.Load( ModulePath.c_str() ) ;
   counter = Opts -> QueryOption( Opt, SEARCH ) ;
   while ( counter > 0 )
   {
@@ -81,7 +92,7 @@ int main( int argc, const char *argv[] )
     int error = BEMData.Read( Opt ) ;
     if ( error > 0 )
     {
-      fprintf( Log, "\n#E Failed to parse input file -- Aborting." ) ;
+      fprintf( Log, "\n#E Failed to parse domain data -- Aborting." ) ;
       if ( Out )  fclose( Out ) ;
       return error ;
     }

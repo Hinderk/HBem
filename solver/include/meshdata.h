@@ -24,14 +24,16 @@ class MeshData {
    void Clear( void ) ;
    void SetName( std::string &NewName )  { Name = NewName ; }
    bool MatchPanel( void ) ;
+   void AddPoint( const HBEM::Point2D &p ) ;
    void AddEdge( const EdgeData &NewEdge ) ;
    void AddPanel( const PointData &NewPanel ) ;
-   int Assemble( HBEM::Matrix &A, HBEM::Vector &f ) const ;
-   int ComputeAreaData( AreaData &A0, const HBEM::Vector &x ) const ;
-   int Query( const HBEM::Point2D &p0, HBEM::Position *loc ) const ;
-   int32_t LeftIndex( const HBEM::Position &loc ) const ;
+   void AddExteriorDomain( int DomainId ) ;
    bool FirstOffEdge( int32_t index ) const ;
    bool LastOnEdge( int32_t index ) const ;
+   int32_t LeftIndex( const HBEM::Position &loc ) const ;
+   int Assemble( HBEM::Matrix &A, HBEM::Vector &f ) const ;
+   int ComputeAreaData( AreaData &A0, const HBEM::Vector &x ) const ;
+   int Query( const HBEM::Point2D &, std::vector<HBEM::Position> & ) const ;
 
   private:
 
@@ -43,8 +45,7 @@ class MeshData {
     std::vector< PointData >        Panel ;
     std::vector< EdgeData >         Edge ;
 
-    uint32_t                        Domains ;
-    uint32_t                       *DomainId ;
+    uint32_t                        ExteriorDomain ;
 
 } ;
 

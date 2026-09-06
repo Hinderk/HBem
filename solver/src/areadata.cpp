@@ -2,6 +2,7 @@
 #include "areadata.h"
 #include "defines.h"
 
+#include <float.h>
 #include <time.h>
 #include <iomanip>
 #include <fstream>
@@ -14,10 +15,10 @@ AreaData::AreaData( void ) :
   name() ,
   rows( 0 ) ,
   columns( 0 ) ,
-  xa( 0.0 ) ,
-  xo( 0.0 ) ,
-  ya( 0.0 ) ,
-  yo( 0.0 ) ,
+  xa( + DBL_MAX ) ,
+  xo( - DBL_MAX ) ,
+  ya( + DBL_MAX ) ,
+  yo( - DBL_MAX ) ,
   dx( 0.0 ) ,
   dy( 0.0 ) ,
   potential( NULL ) ,
@@ -30,10 +31,10 @@ AreaData::AreaData( double MeshWidth, double MeshHeight ) :
   name() ,
   rows( 0 ) ,
   columns( 0 ) ,
-  xa( 0.0 ) ,
-  xo( 0.0 ) ,
-  ya( 0.0 ) ,
-  yo( 0.0 ) ,
+  xa( + DBL_MAX ) ,
+  xo( - DBL_MAX ) ,
+  ya( + DBL_MAX ) ,
+  yo( - DBL_MAX ) ,
   dx( MeshWidth ) ,
   dy( MeshHeight ) ,
   potential( NULL ) ,
