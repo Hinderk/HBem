@@ -729,7 +729,7 @@ int DomainData::CreateMesh( MeshData &Mesh, double MeshWidth )
           VertexData.BoundaryCondition = bc0 ;
           VertexData.MinimalWidth = DBL_MAX ;
           VertexData.MaximalWidth = -1 ;
-          uint64_t DOFStart = VertexData.CurrentDOFIndex ;
+          uint32_t DOFStart = VertexData.CurrentDOFIndex ;
           if ( s < 0 )
           {
             auto v = Section.Vertices.rbegin() ;
@@ -802,6 +802,7 @@ int DomainData::TraceBoundary( MeshData &Mesh, Container &VertexData )
   if ( VertexData.StartNewBoundary )
   {
     VertexData.StartNewBoundary = false ;
+    VertexData.EdgeCounter = 0 ;
     VertexData.FirstVertex = VertexData.CurrentVertex ;
     VertexData.LastVertex = VertexData.FirstVertex ;
     VertexData.ArcLength = 0.0 ;
@@ -820,8 +821,9 @@ int DomainData::TraceBoundary( MeshData &Mesh, Container &VertexData )
   const Point2D p1 = Points[ VertexData.CurrentVertex ] ;
   const double length = sqrt( ( p0.x - p1.x ) * ( p0.x - p1.x ) +
                               ( p0.y - p1.y ) * ( p0.y - p1.y ) ) ;
-  uint64_t Number = FLT_EPSILON + length / VertexData.MeshWidth ;
+  uint32_t Number = FLT_EPSILON + length / VertexData.MeshWidth ;
   Number = Number > 1 ? Number : 2 ;
+  VertexData.EdgeCounter ++ ;
   VertexData.DOFIndexCounter += 2 * Number ;
   if ( VertexData.DOFIndexCounter > HBEM_SIZE_THRESHOLD )
     return HBEM_SIZE_LIMIT_EXCEEDED ;
@@ -838,6 +840,7 @@ int DomainData::TraceBoundary( MeshData &Mesh, Container &VertexData )
   E0.domain = VertexData.CurrentDomain ;
   E0.boundary = VertexData.CurrentBoundary ;
   E0.arclen = VertexData.ArcLength ;
+  E0.edge = VertexData.EdgeCounter ;
   E0.start = p0 ;
   E0.end = p1 ;
   E0.normal = { nx, ny } ;
@@ -848,13 +851,14 @@ int DomainData::TraceBoundary( MeshData &Mesh, Container &VertexData )
   P0.epsilon_m = VertexData.epsilon ;
   P0.panelsize = width ;
   P0.segment = VertexData.CurrentSegment ;
+  P0.edge = VertexData.EdgeCounter ;
   P0.normal = { nx, ny } ;
   P0.material = VertexData.CurrentMaterial ;
   P0.domain = VertexData.CurrentDomain ;
   P0.boundary = VertexData.CurrentBoundary ;
   if ( VertexData.f0 )
   {
-    for ( uint64_t j = 0 ; j < Number ; j ++ )
+    for ( uint32_t j = 0 ; j < Number ; j ++ )
     {
       P0.index = VertexData.CurrentDOFIndex ;
       P0.midpoint = { x0, y0 } ;
@@ -874,7 +878,7 @@ int DomainData::TraceBoundary( MeshData &Mesh, Container &VertexData )
     P0.c1 = VertexData.BoundaryCondition.c1 ;
     P0.cr = VertexData.BoundaryCondition.cr ;
     P0.valid_bc = bcvalid ;
-    for ( uint64_t j = 0 ; j < Number ; j ++ )
+    for ( uint32_t j = 0 ; j < Number ; j ++ )
     {
       P0.index = VertexData.CurrentDOFIndex ;
       P0.midpoint = { x0, y0 } ;

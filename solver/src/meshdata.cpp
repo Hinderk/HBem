@@ -137,10 +137,10 @@ bool MeshData::MatchPanel( void )
 
 int MeshData::Assemble( Matrix &A, Vector &f ) const
 {
-  const uint64_t ntotal = 2 * Panel.size() ;
+  const uint32_t ntotal = 2 * Panel.size() ;
   A.Resize( ntotal ) ;
   f.Resize( ntotal ) ;
-  uint64_t nc = 0 ;
+  uint32_t nc = 0 ;
   for ( const auto &P : Panel )
   {
     for ( const auto &Q : Panel )
@@ -283,25 +283,29 @@ int MeshData::ComputeAreaData( AreaData &A0, const Vector &x ) const
       }
       else if ( i < 0 )
       {
+        A0.domain[ k * A0.rows + l ] = NAN ;
         double &a = A0.potential[ k * A0.rows + l ] ;
         a = 0 ;
         int n = -i ;
         while ( n -- )
         {
-          const double so = Location[ n ].arclen ;
-          int32_t il = LeftIndex( Location[ n ] ) ;
-          if ( il < 0 )
-            il = 0 ;
-          else if ( FirstOffEdge( il ) )
-            il ++ ;
-          else if ( LastOnEdge( il ) )
-            il -- ;
-          const int32_t ir = il + 1 ;
-          const double sl = Panel[ il ].arclen ;
-          const double sr = Panel[ ir ].arclen ;
-          const double xl = x( Panel[ il ].index ) ;
-          const double xr = x( Panel[ ir ].index ) ;
-          a += ( ( so - sl ) * xr + ( sr - so ) * xl ) / ( sr - sl ) ;
+          const Position pos = Location[ n ] ;
+          int32_t i0 = LeftIndex( pos ) ;
+          if ( i0 < 0 )
+            i0 = 0 ;
+          else if ( Panel[ i0 ].edge < pos.edge )
+            i0 ++ ;
+          else if ( Panel.size() < i0 + 2 )
+            i0 -- ;
+          else if ( Panel[ i0 + 1 ].edge < pos.edge )
+            i0 -- ;
+          const int32_t i1 = i0 + 1 ;
+          const double s0 = Panel[ i0 ].arclen ;
+          const double s1 = Panel[ i1 ].arclen ;
+          const double sp = pos.arclen ;
+          const double x0 = x( Panel[ i0 ].index ) ;
+          const double x1 = x( Panel[ i1 ].index ) ;
+          a += ( ( sp - s0 ) * x1 + ( s1 - sp ) * x0 ) / ( s1 - s0 ) ;
         }
         a /= - i ;
       }
@@ -333,24 +337,4 @@ int32_t MeshData::LeftIndex( const Position &pos ) const
       ka = kn ;
   }
   return ka ;
-}
-
-
-
-bool MeshData::FirstOffEdge( int32_t index ) const
-{
-  if ( Panel.size() < index + 2 )  return false ;
-  const PointData &P0 = Panel[ index ] ;
-  const PointData &PN = Panel[ index + 1 ] ;
-  return P0.domain < PN.domain ? true : P0.boundary < PN.boundary ;
-}
-
-
-
-bool MeshData::LastOnEdge( int32_t index ) const
-{
-  if ( Panel.size() < index + 2 )  return true ;
-  const PointData &P0 = Panel[ index ] ;
-  const PointData &PN = Panel[ index + 1 ] ;
-  return P0.domain < PN.domain ? true : P0.boundary < PN.boundary ;
 }

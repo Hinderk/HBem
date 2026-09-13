@@ -70,11 +70,14 @@ namespace HBEM {
              domain > pos.domain       ? false :
              boundary < pos.boundary   ? true  :
              boundary > pos.boundary   ? false :
+             edge < pos.edge           ? true  :
+             edge > pos.edge           ? false :
              arclen < pos.arclen ;
     }
 
     int32_t  domain ;
     int32_t  boundary ;
+    int32_t  edge ;
 
     double   arclen ;
 
@@ -99,8 +102,9 @@ namespace HBEM {
 
     double        epsilon ;
 
-    uint64_t      CurrentDOFIndex ;
-    uint64_t      DOFIndexCounter ;
+    uint32_t      CurrentDOFIndex ;
+    uint32_t      DOFIndexCounter ;
+    uint32_t      EdgeCounter ;
 
     int32_t       FirstVertex ;
     int32_t       LastVertex ;

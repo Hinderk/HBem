@@ -28,8 +28,6 @@ class MeshData {
    void AddEdge( const EdgeData &NewEdge ) ;
    void AddPanel( const PointData &NewPanel ) ;
    void AddExteriorDomain( int DomainId ) ;
-   bool FirstOffEdge( int32_t index ) const ;
-   bool LastOnEdge( int32_t index ) const ;
    int32_t LeftIndex( const HBEM::Position &loc ) const ;
    int Assemble( HBEM::Matrix &A, HBEM::Vector &f ) const ;
    int ComputeAreaData( AreaData &A0, const HBEM::Vector &x ) const ;
