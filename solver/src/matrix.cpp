@@ -17,102 +17,148 @@ Matrix::Matrix( void ) :
   Ax( NULL ) ,
   Ai( NULL ) ,
   Ap( NULL ) ,
-  cols( 0 ) {}
+  size( 0 ) ,
+  LU( NULL ) ,
+  raw() {}
 
 
 
+Matrix::~Matrix( void )  { Clear() ; }
 
-Matrix::~Matrix( void )
+
+
+double& Matrix::operator()( uint32_t row, uint32_t col )
 {
-  if ( Ax )  delete[] Ax ;
-  if ( Ai )  delete[] Ai ;
-  if ( Ap )  delete[] Ap ;
-}
-
-
-
-Matrix::Matrix( uint64_t size ) : Ax( NULL ), Ai( NULL )
-{
-  Create( size ) ;
-}
-
-
-
-void Matrix::Create( uint64_t size )
-{
-  cols = size ;
-  Ap = new int64_t[ size + 1 ] ;
-  Ap[ size ] = size * size ;
-  if ( size > 0 )
+  static double zero ;
+  if ( size > 0 )         // Matrix compressed?
   {
-    Ax = new double[ size * size ] ;
-    Ai = new int64_t[ size * size ] ;
-    uint64_t n = 0 ;
-    for ( uint64_t i = 0 ; i < size ; i ++ )
+    int64_t jmin = Ap[ col ] ;
+    int64_t jmax = Ap[ col + 1 ] ;
+    int64_t j = ( jmin + jmax ) >> 1 ;
+    while ( jmin < jmax )
     {
-      Ap[ i ] = n ;
-      for ( uint64_t j = 0 ; j < size ; j ++ )
-      {
-        Ax[ n ] = 0.0 ;
-        Ai[ n ] = j ;
-        n ++ ;
-      }
+      if ( Ai[ j ] == row )  return Ax[ j ] ;
+      if ( row < Ai[ j ] )
+        jmax = j ;
+      else
+        jmin = j + 1 ;
+      j = ( jmin + jmax ) >> 1 ;
     }
+    zero = 0.0 ;          // Return 0 in case of index miss ...
+    return zero ;
   }
+  uint64_t key = col ;
+  key <<= 32 ;
+  return raw[ key | row ] ;
 }
 
 
 
-void Matrix::Resize( uint64_t size )
+void Matrix::Zero( void )
 {
-  if ( cols > 0 )
+  if ( LU )  umfpack_dl_free_numeric( &LU ) ;
+  LU = NULL ;
+  raw.clear() ;
+  if ( size > 0 )             // Retain matrix fill pattern ...
   {
-    delete[] Ax ;
-    delete[] Ai ;
-    Ax = NULL ;
-    Ai = NULL ;
+    const int64_t jmax = Ap[ size ] ;
+    for ( int64_t j = 0 ; j < jmax ; j ++ )  Ax[ j ] = 0.0 ;
   }
-  delete[] Ap ;
-  Create( size ) ;
 }
 
 
-// Do not use the following operator on compressed matrices!
 
-double& Matrix::operator()( uint64_t row, uint64_t col )
+void Matrix::Clear( void )
 {
-  return Ax[ col * cols + row ] ;
+  if ( LU )  umfpack_dl_free_numeric( &LU ) ;
+  if ( Ax )  delete[] Ax ;
+  if ( Ap )  delete[] Ap ;
+  if ( Ai )  delete[] Ai ;
+  size = 0 ;
+  Ai = Ap = NULL ;
+  LU = Ax = NULL ;
+}
+
+
+
+void Matrix::Reset( void )
+{
+  raw.clear() ;
+  Clear() ;
 }
 
 
 
 int Matrix::Compress( double threshold )
 {
-  uint64_t read_cursor = 0 ;
-  uint64_t write_cursor = 0 ;
-  for ( uint64_t c = 0 ; c < cols ; c ++ )
+  if ( size > 0 )
+    return CompressArrays( threshold ) ;
+  Clear() ;
+  const int64_t length = raw.size() ;
+  if ( length > 0 )
   {
-    Ap[ c ] = write_cursor ;
-    for ( uint64_t r = 0 ; r < cols ; r ++ )
+    Ax = new double[ length ] ;
+    Ai = new int64_t[ length ] ;
+    size = ( raw.rbegin() -> first ) >> 32 ;
+    Ap = new int64_t[ ++ size + 1 ] ;
+    Ap[ 0 ] = 0 ;
+    uint64_t cursor = 0 ;
+    uint64_t old = 0 ;
+    for ( const auto &e : raw )
     {
-      const double A = Ax[ read_cursor ++ ] ;
-      if ( threshold < fabs( A ) )
+      const uint64_t col = e.first >> 32 ;
+      while ( old < col )  Ap[ ++ old ] = cursor ;
+      if ( threshold < fabs( e.second ) )
       {
-        Ai[ write_cursor ] = r ;
-        Ax[ write_cursor ++ ] = A ;
+        Ai[ cursor ] = e.first & 0xFFFFFFFF ;
+        Ax[ cursor ++ ] = e.second ;
       }
     }
+    Ap[ size ] = cursor ;
+    raw.clear() ;
+    return ResizeArrays( cursor ) ;
   }
-  Ap[ cols ] = write_cursor ;
-  if ( cols > 0 )
+  return 0 ;
+}
+
+
+
+int Matrix::CompressArrays( double threshold )
+{
+  uint64_t write_cursor = 0 ;
+  uint64_t read_cursor = 0 ;
+  for ( uint64_t c = 0 ; c < size ; c ++ )
   {
-    size_t newsize = write_cursor * sizeof( double ) ;
+    const uint64_t read_stop = Ap[ c + 1 ] ;
+    Ap[ c ] = write_cursor ;
+    while ( read_cursor < read_stop )
+    {
+      const double A = Ax[ read_cursor ] ;
+      if ( threshold < fabs( A ) )
+      {
+        Ai[ write_cursor ] = Ai[ read_cursor ] ;
+        Ax[ write_cursor ++ ] = A ;
+      }
+      read_cursor ++ ;
+    }
+  }
+  Ap[ size ] = write_cursor ;
+  return ResizeArrays( write_cursor ) ;
+}
+
+
+
+int Matrix::ResizeArrays( uint64_t newlength )
+{
+  if ( newlength > 0 )
+  {
+    size_t newsize = newlength * sizeof( double ) ;
     void *handle = realloc( Ax, newsize ) ;
     if ( handle )
       Ax = (double*) handle ;
     else
       return HBEM_MATRIX_RESIZING_FAILED ;
-    newsize = write_cursor * sizeof( int64_t ) ;
+    newsize = newlength * sizeof( int64_t ) ;
     handle = realloc( Ai, newsize ) ;
     if ( handle )
     {
@@ -121,25 +167,42 @@ int Matrix::Compress( double threshold )
     }
     return HBEM_MATRIX_RESIZING_FAILED ;
   }
+  Clear() ;
   return 0 ;
+}
+
+
+
+int Matrix::Factorise( void )
+{
+  if ( LU )  return 0 ;
+  if ( size > 0 )
+  {
+    double *E = NULL ;
+    void *Tree ;
+    umfpack_dl_symbolic( size, size, Ap, Ai, Ax, &Tree, E, E ) ;
+    umfpack_dl_numeric( Ap, Ai, Ax, Tree, &LU, E, E ) ;
+    umfpack_dl_free_symbolic( &Tree ) ;
+    return LU ? 0 : HBEM_MATRIX_IS_SINGULAR ;
+  }
+  return HBEM_UNDEFINED_MATRIX ;
 }
 
 
 
 int Matrix::Solve( Vector &x, const Vector &f )
 {
-  if ( f.size != cols )  return HBEM_MATRIX_VECTOR_MISMATCH ;
-  if ( cols > 0 )
+  if ( f.size != size || x.size != size )
+    return HBEM_MATRIX_VECTOR_MISMATCH ;
+  if ( LU )
   {
-    x.Resize( cols ) ;
-    double *E = NULL ;
-    void *Tree, *LU ;
-    umfpack_dl_symbolic( cols, cols, Ap, Ai, Ax, &Tree, E, E ) ;
-    umfpack_dl_numeric( Ap, Ai, Ax, Tree, &LU, E, E ) ;
-    umfpack_dl_free_symbolic( &Tree ) ;
-    umfpack_dl_solve( UMFPACK_A, Ap, Ai, Ax, x.f, f.f, LU, E, E ) ;
-    umfpack_dl_free_numeric( &LU ) ;
-    return 0 ;
+    if ( size > 0 )
+    {
+      double *E = NULL ;
+      umfpack_dl_solve( UMFPACK_A, Ap, Ai, Ax, x.f, f.f, LU, E, E ) ;
+      return 0 ;
+    }
+    return HBEM_UNDEFINED_MATRIX ;
   }
-  return HBEM_UNDEFINED_MATRIX ;
+  return HBEM_MATRIX_NOT_FACTORISED ;
 }

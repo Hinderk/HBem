@@ -21,7 +21,19 @@ namespace HBEM {
       Vector( void ) ;
      ~Vector( void ) ;
 
+      Vector& operator=( const Vector &v ) ;
+
+      Vector& operator+=( const Vector &v ) ;
+      Vector& operator-=( const Vector &v ) ;
+
+      double operator*( const Vector &v ) const ;
+
       void Resize( uint64_t length ) ;
+
+      void Update( double scaling, const Vector &v ) ;
+      void Update( const Vector &v, double scaling ) ;
+
+      double Norm( void ) const ;
 
       double  operator()( uint64_t index ) const ;
       double& operator()( uint64_t index ) ;

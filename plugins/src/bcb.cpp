@@ -23,8 +23,8 @@ extern "C" int32_t HBEM_Init( const Service_t *Service )
 
 int BC_B::Evaluate( PointData &p )
 {
-  p.valid_bc = p.material < 10 ;
-  if ( p.valid_bc )
+  p.bc_ok = p.material < 10 ;
+  if ( p.bc_ok )
   {
     p.c0 = 1 ;
     p.c1 = 0 ;

@@ -9,8 +9,8 @@
 
 struct PointData : public HBEM::Position {
 
-  bool           interface ;
-  bool           valid_bc ;
+//  bool           interface ;
+  bool           bc_ok ;
 
   uint64_t       index ;
   uint64_t       match ;

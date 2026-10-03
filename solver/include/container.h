@@ -1,6 +1,6 @@
 
-#ifndef __HBEM_CONTAINER
-#define __HBEM_CONTAINER
+#ifndef __HBEM_CONTAINER_H
+#define __HBEM_CONTAINER_H
 
 #include <cstdint>
 #include <cmath>
@@ -102,8 +102,8 @@ namespace HBEM {
 
     double        epsilon ;
 
-    uint32_t      CurrentDOFIndex ;
-    uint32_t      DOFIndexCounter ;
+    uint32_t      PanelCounter ;
+    uint32_t      DOFCounter ;
     uint32_t      EdgeCounter ;
 
     int32_t       FirstVertex ;
@@ -119,4 +119,4 @@ namespace HBEM {
 
 }
 
-#endif  // __HBEM_CONTAINER
+#endif  // __HBEM_CONTAINER_H

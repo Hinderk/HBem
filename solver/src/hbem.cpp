@@ -117,8 +117,11 @@ int main( int argc, const char *argv[] )
   T0.Stop() ;
   T0.Continue() ;
   fprintf( Log, "\n\n#I Assembling the BEM matrix ..." ) ;
+//  fprintf( Log, "\n\n#I Using BiCG to solve the BEM equations ..." ) ;
   Matrix A ;
-  Vector x, f ;
+  Vector f, x ;
+  error = M0.PerformPanelClustering() ;
+//  return 0 ;
   error = M0.Assemble( A, f ) ;
   if ( error > 0 )
   {
@@ -131,6 +134,21 @@ int main( int argc, const char *argv[] )
   T0.Stop() ;
   T0.Continue() ;
   fprintf( Log, "\n\n#I Computing the LR factorisation ..." ) ;
+  error = A.Factorise() ;
+  if ( error > 0 )
+  {
+    fprintf( Log, "\n#E LR factorisation has failed -- Aborting." ) ;
+    if ( Out )  fclose( Out ) ;
+    return error ;
+  }
+  fprintf( Log, "\n#I Factorisation complete." ) ;
+  fprintf( Log, "\n\n#I Elapsed time: %i ms", T0.RealTime() / 1000 ) ;
+  T0.Stop() ;
+  T0.Continue() ;
+  x = f ;
+
+
+
   error = A.Solve( x, f ) ;
   fprintf( Log, "\n#I Factorisation complete." ) ;
   fprintf( Log, "\n#I Linear BEM equations solved." ) ;

@@ -47,6 +47,11 @@
 #define HBEM_NO_DOMAIN_DATA_READ 1420
 #define HBEM_NO_INPUT_FILES_SPECIFIED 1430
 #define HBEM_MULTIPLE_EXTERIOR_DOMAINS 1440
+#define HBEM_ITERATION_LIMIT_EXCEEDED 1450
+#define HBEM_CGS_ITERATION_FAILURE 1460
+#define HBEM_ILLEGAL_PANEL_WIDTH 1470
+#define HBEM_MATRIX_NOT_FACTORISED 1480
+#define HBEM_MATRIX_IS_SINGULAR 1490
 
 
 #define HBEM_MAX_FILE_PATH_LENGTH  1024   // Size of buffer employed to
@@ -61,7 +66,7 @@
 
 #define HBEM_DEFAULT_VERBOSITY        8   // Default verbosity level
 
-#define HBEM_SIZE_THRESHOLD ( 1 << 16 )   // Limit the total number of
+#define HBEM_SIZE_THRESHOLD ( 1 << 20 )   // Limit the total number of
                                           // degrees of freedom
 
 #define HBEM_SHELL_ENV_SEARCHPATH   "HBEM_FILE_SEARCH_PATH"

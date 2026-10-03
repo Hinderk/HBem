@@ -12,23 +12,29 @@ using namespace HBEM ;
 
 
 
+static double DLG( const Point2D q, const PointData &p )
+{
+  constexpr double D0 = 0.5 / M_PI ;
+  const double dx = q.x - p.midpoint.x ;
+  const double dy = q.y - p.midpoint.y ;
+  const double delta = dx * p.normal.x + dy * p.normal.y ;
+  const double rh2 = 0.25 * p.panelsize * p.panelsize ;
+  const double z = p.panelsize * delta / ( dx * dx + dy * dy - rh2 ) ;
+  const double z2 = z * z ;
+//  return D0 * z * ( 1 - z2 / 3 + z2 * z2 / 5 ) ;
+  return D0 * z * ( 1 - z * z / 3 ) ;
+}
+
+
+
 static double DL( const Point2D q, const PointData &p )
 {
   constexpr double D0 = 0.5 / M_PI ;
   const double dx = q.x - p.midpoint.x ;
   const double dy = q.y - p.midpoint.y ;
   const double delta = dx * p.normal.x + dy * p.normal.y ;
-  const double s0 = - dx * p.normal.y + dy * p.normal.x ;
-  const double h = 0.5 * p.panelsize ;
-  if ( fabs(s0) < h )
-  {
-    const double a1 = atan2( delta, s0 + h ) ;
-    const double a2 = atan2( delta, h - s0 ) ;
-    return ( delta < 0 ? -.5 : .5 ) - D0 * ( a1 + a2 ) ;
-  }
-  const double a1 = atan2( delta, s0 + h ) ;
-  const double a2 = atan2( delta, s0 - h ) ;
-  return D0 * ( a2 - a1 ) ;
+  const double rh2 = 0.25 * p.panelsize * p.panelsize ;
+  return D0 * atan2( p.panelsize * delta, dx * dx + dy * dy - rh2 ) ;
 }
 
 
@@ -103,16 +109,17 @@ int main( int argc, const char *argv[] )
   PointData PD ;
   PD.midpoint = { 2.0, -4.0 } ;
   PD.normal = { -1, 0 } ;
-  PD.panelsize = 0.2 ;
+  PD.panelsize = 0.1 ;
   Point2D P[] = { { 2.1, -3.9 }, { 2.1, -6 }, { 2.1, -2 }, { 2.1, -4.1 },
                   { 2.0, -4 }, {2-1e-8, -4}, { 2.2, -4 }, { 9, -4 },
-                  { -5, -4 }, { 1.9999, -4 }, { 2.0001, -4 } } ;
+                  { -5, -4 }, { 1.9999, -4 }, { 2.0001, -4 }, { 2, 0 } } ;
   for ( const auto &Q : P )
   {
     std::cout << "# DL Point data:  {" << Q.x << "," << Q.y << "}\n" ;
     std::cout << "# DL Result: " << DL( Q, PD ) << "\n" ;
     std::cout << "# DL T1 Result: " << DLT1( Q, PD ) << "\n" ;
-    std::cout << "# DL Approximation: " << DL0( Q, PD ) << "\n\n" ;
+    std::cout << "# DL Approximation: " << DL0( Q, PD ) << "\n" ;
+    std::cout << "# DL Gregory Reihe: " << DLG( Q, PD ) << "\n\n" ;
 //    std::cout << "# SL Point data:  {" << Q.x << "," << Q.y << "}\n" ;
 //    std::cout << "# SL Result: " << SL( Q, PD ) << "\n" ;
 //    std::cout << "# SL(0) Approximation: " << SL0( Q, PD ) ;

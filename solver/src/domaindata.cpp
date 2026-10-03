@@ -662,8 +662,8 @@ int DomainData::CreateMesh( MeshData &Mesh, double MeshWidth )
     std::stringstream msg ;
     Container VertexData ;
     VertexData.MeshWidth = MeshWidth ;
-    VertexData.DOFIndexCounter = 0 ;
-    VertexData.CurrentDOFIndex = 0 ;
+    VertexData.DOFCounter = 0 ;
+    VertexData.PanelCounter = 0 ;
     VertexData.f0 = NULL ;
     VertexData.State = 0 ;
     Mesh.Clear() ;
@@ -729,11 +729,11 @@ int DomainData::CreateMesh( MeshData &Mesh, double MeshWidth )
           VertexData.BoundaryCondition = bc0 ;
           VertexData.MinimalWidth = DBL_MAX ;
           VertexData.MaximalWidth = -1 ;
-          uint32_t DOFStart = VertexData.CurrentDOFIndex ;
+          const uint32_t FirstPanel = VertexData.PanelCounter ;
           if ( s < 0 )
           {
+            const auto vend = Section.Vertices.rend() ;
             auto v = Section.Vertices.rbegin() ;
-            auto vend = Section.Vertices.rend() ;
             for ( ; v != vend ; ++ v )
             {
               VertexData.CurrentVertex = *v ;
@@ -744,22 +744,21 @@ int DomainData::CreateMesh( MeshData &Mesh, double MeshWidth )
           }
           else
           {
-            auto v = Section.Vertices.begin() ;
-            auto vend = Section.Vertices.end() ;
-            for ( ; v != vend ; ++ v )
+            for ( const auto v : Section.Vertices )
             {
-              VertexData.CurrentVertex = *v ;
+              VertexData.CurrentVertex = v ;
               int error = TraceBoundary( Mesh, VertexData ) ;
               if ( error )  return error ;
               VertexData.LastVertex = VertexData.CurrentVertex ;
             }
           }
-          uint64_t DOF = VertexData.CurrentDOFIndex - DOFStart ;
+          Mesh.AddPanelWidth( VertexData.MinimalWidth ) ;
           msg << "Minimal panel width:  " << VertexData.MinimalWidth ;
           LogInfo( msg, 4 ) ;
           msg << "Maximal panel width:  " << VertexData.MaximalWidth ;
           LogInfo( msg, 4 ) ;
-          msg << "Panels processed:  " << DOF / 2 ;
+          msg << "Panels processed:  "
+              << VertexData.PanelCounter - FirstPanel ;
           LogInfo( msg, 4 ) ;
           VertexData.LastSegment = abs(s) ;
           LogInfo( "Leaving segment.", 3 ) ;
@@ -797,8 +796,8 @@ int DomainData::TraceBoundary( MeshData &Mesh, Container &VertexData )
   std::stringstream msg ;
   PointData P0 ;
   EdgeData E0 ;
-  bool bcvalid = fabs( VertexData.BoundaryCondition.c0 ) > 1e-4 ||
-                 fabs( VertexData.BoundaryCondition.c1 ) > 1e-4 ;
+  const bool bcvalid = fabs( VertexData.BoundaryCondition.c0 ) > 1e-4 ||
+                       fabs( VertexData.BoundaryCondition.c1 ) > 1e-4 ;
   if ( VertexData.StartNewBoundary )
   {
     VertexData.StartNewBoundary = false ;
@@ -824,8 +823,8 @@ int DomainData::TraceBoundary( MeshData &Mesh, Container &VertexData )
   uint32_t Number = FLT_EPSILON + length / VertexData.MeshWidth ;
   Number = Number > 1 ? Number : 2 ;
   VertexData.EdgeCounter ++ ;
-  VertexData.DOFIndexCounter += 2 * Number ;
-  if ( VertexData.DOFIndexCounter > HBEM_SIZE_THRESHOLD )
+  VertexData.DOFCounter += 2 * Number ;
+  if ( VertexData.DOFCounter > HBEM_SIZE_THRESHOLD )
     return HBEM_SIZE_LIMIT_EXCEEDED ;
   const double dx = ( p1.x - p0.x ) / Number ;
   const double dy = ( p1.y - p0.y ) / Number ;
@@ -845,8 +844,7 @@ int DomainData::TraceBoundary( MeshData &Mesh, Container &VertexData )
   E0.end = p1 ;
   E0.normal = { nx, ny } ;
   Mesh.AddEdge( E0 ) ;
-  P0.interface = false ;
-  P0.match = 0 ;
+//  P0.interface = false ;
   P0.epsilon = VertexData.epsilon ;
   P0.epsilon_m = VertexData.epsilon ;
   P0.panelsize = width ;
@@ -860,7 +858,8 @@ int DomainData::TraceBoundary( MeshData &Mesh, Container &VertexData )
   {
     for ( uint32_t j = 0 ; j < Number ; j ++ )
     {
-      P0.index = VertexData.CurrentDOFIndex ;
+      P0.index = VertexData.PanelCounter ;
+      P0.match = VertexData.PanelCounter ++ ;
       P0.midpoint = { x0, y0 } ;
       P0.arclen = ArcLength ;
       int state = VertexData.f0 -> Evaluate( P0 ) ;
@@ -869,7 +868,6 @@ int DomainData::TraceBoundary( MeshData &Mesh, Container &VertexData )
       x0 += dx ;
       y0 += dy ;
       ArcLength += width ;
-      VertexData.CurrentDOFIndex += 2 ;
     }
   }
   else
@@ -877,17 +875,17 @@ int DomainData::TraceBoundary( MeshData &Mesh, Container &VertexData )
     P0.c0 = VertexData.BoundaryCondition.c0 ;
     P0.c1 = VertexData.BoundaryCondition.c1 ;
     P0.cr = VertexData.BoundaryCondition.cr ;
-    P0.valid_bc = bcvalid ;
+    P0.bc_ok = bcvalid ;
     for ( uint32_t j = 0 ; j < Number ; j ++ )
     {
-      P0.index = VertexData.CurrentDOFIndex ;
+      P0.index = VertexData.PanelCounter ;
+      P0.match = VertexData.PanelCounter ++ ;
       P0.midpoint = { x0, y0 } ;
       P0.arclen = ArcLength ;
       Mesh.AddPanel( P0 ) ;
       x0 += dx ;
       y0 += dy ;
       ArcLength += width ;
-      VertexData.CurrentDOFIndex += 2 ;
     }
   }
   VertexData.ArcLength += length ;

@@ -16,7 +16,7 @@ using namespace std ;
 
 
 
-static double SL( const Point2D q, const PointData &p )
+static double SL( const Point2D &q, const PointData &p )
 {
   constexpr double S0 = 0.5 / M_PI ;
   const double dx = q.x - p.midpoint.x ;
@@ -35,30 +35,32 @@ static double SL( const Point2D q, const PointData &p )
 
 
 
-static double DL( const Point2D q, const PointData &p )
+static double DL( const Point2D &q, const PointData &p )
 {
   constexpr double D0 = 0.5 / M_PI ;
   const double dx = q.x - p.midpoint.x ;
   const double dy = q.y - p.midpoint.y ;
   const double delta = dx * p.normal.x + dy * p.normal.y ;
-  const double s0 = - dx * p.normal.y + dy * p.normal.x ;
-  const double h = 0.5 * p.panelsize ;
-  const double a1 = atan2( delta, s0 + h ) ;
-  const double a2 = atan2( delta, s0 - h ) ;
-  return D0 * ( a2 - a1 ) ;
+  const double rh2 = 0.25 * p.panelsize * p.panelsize ;
+  return D0 * atan2( p.panelsize * delta, dx * dx + dy * dy - rh2 ) ;
 }
 
 
 
 
-MeshData::MeshData() :
 
+MeshData::MeshData( int Verbosity, FILE *Out ) :
+
+  LogLevel( Verbosity ) ,
+  Log( Out ) ,
   xa( + DBL_MAX ) ,
   xo( - DBL_MAX ) ,
   ya( + DBL_MAX ) ,
   yo( - DBL_MAX ) ,
+  hmin( DBL_MAX ) ,
   Panel() ,
   Edge() ,
+  Cluster() ,
   ExteriorDomain( 0 ) {}
 
 
@@ -67,8 +69,10 @@ void MeshData::Clear( void )
 {
   Panel.clear() ;
   Edge.clear() ;
+  Cluster.clear() ;
   xa = ya = DBL_MAX ;
   xo = yo = - DBL_MAX ;
+  hmin = DBL_MAX ;
   ExteriorDomain = 0 ;
 }
 
@@ -105,6 +109,13 @@ void MeshData::AddExteriorDomain( int DomainId )
 
 
 
+void MeshData::AddPanelWidth( double Width )
+{
+  hmin = hmin < Width ? hmin : Width ;
+}
+
+
+
 bool MeshData::MatchPanel( void )
 {
   sort( Panel.begin(), Panel.end(), SegmentsOrdered ) ;
@@ -116,9 +127,9 @@ bool MeshData::MatchPanel( void )
     if ( pold )
     {
       if ( SegmentsOrdered( *pold, p ) )  continue ;
-      p.interface = true ;
+      p.bc_ok = true ;
       p.match = pold -> index ;
-      pold -> interface = true ;
+      pold -> bc_ok = true ;
       pold -> match = p.index ;
       p.epsilon_m = pold -> epsilon ;
       pold -> epsilon_m = p.epsilon ;
@@ -126,11 +137,69 @@ bool MeshData::MatchPanel( void )
   }
   sort( Panel.begin(), Panel.end() ) ;
   bool BCok = true ;
-  for ( const auto &p : Panel )
-  {
-    BCok &= p.interface || p.valid_bc ;
-  }
+  for ( const auto &p : Panel )  BCok &= p.bc_ok ;
   return BCok ;
+}
+
+
+
+int MeshData::PerformPanelClustering( void )
+{
+  const double nx = ( xo - xa ) / hmin ;
+  const double ny = ( yo - ya ) / hmin ;
+  if ( FLT_EPSILON < hmin && 0 < nx && 0 < ny )
+  {
+    const uint32_t level = log2( max( nx, ny ) ) ;
+    if ( level < 32 )
+    {
+      vector< uint32_t > Position( Panel.size() ) ;
+      Cluster.clear() ;
+      PanelData pd = { 0, 0 } ;
+      for ( const auto &p : Panel )
+      {
+        uint32_t X = 0.5 + ( p.midpoint.x - xa ) / hmin ;
+        uint32_t Y = 0.5 + ( p.midpoint.y - ya ) / hmin ;
+        uint32_t L = 0x1 << level ;
+        while ( L )
+        {
+          pd.key <<= 1 ;
+          pd.key += ( L <= X ) ;
+          X &= L - 1 ;
+          pd.key <<= 1 ;
+          pd.key += ( L <= Y ) ;
+          Y &= L - 1 ;
+          L >>= 1 ;
+        }
+        Cluster.push_back( pd ) ;
+        pd.key = 0 ;
+        Position[ p.index ] = pd.panel ++ ;
+      }
+      sort( Cluster.begin(), Cluster.end() ) ;
+      uint32_t dofindex = 0 ;
+      for ( const auto &cl : Cluster )
+      {
+        PointData &P = Panel[ cl.panel ] ;
+        if ( P.index == P.match )
+        {
+          P.index = dofindex ;
+          P.match = dofindex ;
+          dofindex += 2 ;
+        }
+        else if ( P.index < P.match )
+        {
+          PointData &M = Panel[ Position[ P.match ] ] ;
+          M.match = dofindex ;
+          P.index = dofindex ;
+          dofindex += 2 ;
+          M.index = dofindex ;
+          P.match = dofindex ;
+          dofindex += 2 ;
+        }
+      }
+      return 0 ;
+    }
+  }
+  return HBEM_ILLEGAL_PANEL_WIDTH ;
 }
 
 
@@ -138,11 +207,12 @@ bool MeshData::MatchPanel( void )
 int MeshData::Assemble( Matrix &A, Vector &f ) const
 {
   const uint32_t ntotal = 2 * Panel.size() ;
-  A.Resize( ntotal ) ;
+  A.Reset() ;
   f.Resize( ntotal ) ;
   uint32_t nc = 0 ;
-  for ( const auto &P : Panel )
+  for ( const auto &c : Cluster )
   {
+    const auto &P = Panel[ c.panel ] ;
     for ( const auto &Q : Panel )
     {
       if ( P.domain == Q.domain )
@@ -160,7 +230,7 @@ int MeshData::Assemble( Matrix &A, Vector &f ) const
       A( nc, P.index + 1 ) = P.epsilon ;
       A( nc, P.match + 1 ) = P.epsilon_m ;
     }
-    else if ( P.valid_bc )        // TODO: problem treatment?
+    else if ( P.index == P.match )
     {
       nc ++ ;
       A( nc, P.index ) = P.c0 ;
@@ -171,6 +241,58 @@ int MeshData::Assemble( Matrix &A, Vector &f ) const
   }
   int state = A.Compress( FLT_EPSILON ) ;
   return nc == ntotal ? state : HBEM_COLLOCATION_MATRIX_BROKEN ;
+}
+
+
+
+int MeshData::AssembleRHS( Vector &f ) const
+{
+  const uint32_t ntotal = 2 * Panel.size() ;
+  f.Resize( ntotal ) ;
+  uint32_t nc = 0 ;
+  for ( const auto &P : Panel )
+  {
+    nc ++ ;
+    if ( P.index < P.match )      // Don't visit interface
+    {                             // panels twice ...
+      nc += 2 ;
+    }
+    else if ( P.index == P.match )
+    {
+      f( nc ++ ) = P.cr ;
+    }
+  }
+  return nc < ntotal ? HBEM_COLLOCATION_MATRIX_BROKEN : 0 ;
+}
+
+
+
+void MeshData::ComputeProduct( Vector &x, const Vector &in ) const
+{
+  uint32_t nc = 0 ;
+  for ( const auto &P : Panel )
+  {
+    x( nc ) = 0.0 ;
+    for ( const auto &Q : Panel )
+    {
+      if ( P.domain == Q.domain )
+      {
+        x( nc ) += DL( P.midpoint, Q ) * in( Q.index )
+                -  SL( P.midpoint, Q ) * in( Q.index + 1 ) ;
+      }
+    }
+    nc ++ ;
+    if ( P.index < P.match )  // Don't visit interface panels twice
+    {
+      x( nc ++ ) = in( P.index ) - in( P.match ) ;
+      x( nc ++ ) = P.epsilon * in( P.index + 1 )
+                 + P.epsilon_m * in( P.match + 1 ) ;
+    }
+    else if ( P.index == P.match )
+    {
+      x( nc ++ ) = P.c0 * in( P.index ) + P.c1 * in( P.index + 1 ) ;
+    }
+  }
 }
 
 
@@ -337,4 +459,87 @@ int32_t MeshData::LeftIndex( const Position &pos ) const
       ka = kn ;
   }
   return ka ;
+}
+
+
+int MeshData::Solve( Vector &x ) const
+{
+  char buffer[ 80 ] ;
+  Vector b, r, r0, u, p, q, y ;
+  int state = AssembleRHS( b ) ;
+  if ( state )  return state ;
+  double alpha, beta, rho ;
+  y = x = b ;
+  ComputeProduct( y, x ) ;
+  r = b ;
+  r.Update( y, -1.0 ) ;
+  u = p = r0 = r ;
+  double sigma = r0 * r ;
+  for ( int n = 1 ; n < 100 ; n ++ )
+  {
+    snprintf( buffer, 80, "Iteration: %i", n ) ;
+    LogInfo( buffer, 1 ) ;
+    if ( fabs( sigma ) < FLT_EPSILON )
+    {
+      LogAlert( "Sigma too small -- Aborting.", 2 ) ;
+      return HBEM_CGS_ITERATION_FAILURE ;
+    }
+    /*
+    ComputeProduct( y, p ) ;
+    alpha = sigma / ( r0 * y ) ;
+    q = u ;
+    q.Update( y, - alpha ) ;
+    u.Update( 1.0, q ) ;
+    x.Update( u, alpha ) ;
+    ComputeProduct( y, u ) ;
+    r.Update( y, - alpha ) ;
+    rho = sigma ;
+    sigma = r0 * r ;
+    beta = sigma / rho ;
+    u = r ;
+    u.Update( q, beta ) ;
+    p.Update( beta, q ) ;
+    p.Update( beta, u ) ;
+    snprintf( buffer, 80, "Alpha: %f", alpha ) ;
+    LogInfo( buffer, 2 ) ;
+    snprintf( buffer, 80, "Beta: %f", beta ) ;
+    LogInfo( buffer, 2 ) ;
+    */
+    ComputeProduct( y, x ) ;
+    y.Update( -1.0, b ) ;
+    snprintf( buffer, 80, "Residual 1-norm: %f", y.Norm() ) ;
+    LogInfo( buffer, 2 ) ;
+    x.Update( y, 0.0001 ) ;
+  }
+  return HBEM_ITERATION_LIMIT_EXCEEDED ;
+}
+
+
+
+int MeshData::LogInfo( const char *Message, int nesting ) const
+{
+ if ( LogLevel > HBEM_NO_PROGRESS_REPORTS )
+  {
+    FILE *Out = Log ? Log : stdout ;
+    fprintf( Out, "\n#I" ) ;
+    for ( int i = 0 ; i < nesting ; i++ )  fprintf( Out, " --" ) ;
+    fprintf( Out, " %s", Message ) ;
+    return 0 ;
+  }
+  return HBEM_LOGLEVEL_TOO_LOW ;
+}
+
+
+
+int MeshData::LogAlert( const char *Message, int nesting ) const
+{
+  if ( LogLevel > HBEM_NO_WARNING_MESSAGES )
+  {
+    FILE *Out = Log ? Log : stdout ;
+    fprintf( Out, "\n#A" ) ;
+    for ( int i = 0 ; i < nesting ; i++ )  fprintf( Out, " --" ) ;
+    fprintf( Out, " %s", Message ) ;
+    return 0 ;
+  }
+  return HBEM_LOGLEVEL_TOO_LOW ;
 }

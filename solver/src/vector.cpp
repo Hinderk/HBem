@@ -1,5 +1,6 @@
 
 #include "vector.h"
+#include <math.h>
 
 using namespace HBEM ;
 
@@ -27,6 +28,44 @@ Vector::Vector( uint64_t length ) : f( NULL ), size( length )
 
 
 
+double Vector::operator*( const Vector &v ) const
+{
+  double res = 0 ;
+  for ( int64_t i = 0 ; i < size ; i ++ )
+    res += f[ i ] * v.f[ i ] ;
+  return res ;
+}
+
+
+
+Vector& Vector::operator=( const Vector &v )
+{
+  if ( this == &v )  return *this ;
+  if ( size > 0 )  delete[] f ;
+  size = v.size ;
+  f = size ? new double[ size ] : NULL ;
+  for ( int64_t i = 0 ; i < size ; i ++ )  f[ i ] = v.f[ i ] ;
+  return *this ;
+}
+
+
+
+Vector& Vector::operator+=( const Vector &v )
+{
+  for ( int64_t i = 0 ; i < size ; i ++ )  f[ i ] += v.f[ i ] ;
+  return *this ;
+}
+
+
+
+Vector& Vector::operator-=( const Vector &v )
+{
+  for ( int64_t i = 0 ; i < size ; i ++ )  f[ i ] -= v.f[ i ] ;
+  return *this ;
+}
+
+
+
 void Vector::Resize( uint64_t length )
 {
   if ( size > 0 )  delete[] f ;
@@ -36,6 +75,27 @@ void Vector::Resize( uint64_t length )
   {
     f = new double[ size ] ;
     for ( int64_t i = 0 ; i < size ; i ++ )  f[ i ] = 0.0 ;
+  }
+}
+
+
+
+void Vector::Update( const Vector &v, double scaling )
+{
+  for ( int64_t i = 0 ; i < size ; i ++ )
+  {
+    f[ i ] += scaling * v.f[ i ] ;
+  }
+}
+
+
+
+void Vector::Update( double scaling, const Vector &v )
+{
+  for ( int64_t i = 0 ; i < size ; i ++ )
+  {
+    f[ i ] *= scaling ;
+    f[ i ] += v.f[ i ] ;
   }
 }
 
@@ -51,4 +111,17 @@ double Vector::operator()( uint64_t index ) const
 double& Vector::operator()( uint64_t index )
 {
   return f[ index ] ;
+}
+
+
+
+double Vector::Norm( void ) const
+{
+  double val = 0.0 ;
+  for ( int64_t i = 0 ; i < size ; i ++ )
+  {
+    const double fi = fabs( f[ i ] ) ;
+    val = val > fi ? val : fi ;
+  }
+  return val ;
 }

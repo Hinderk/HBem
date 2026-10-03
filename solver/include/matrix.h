@@ -2,7 +2,8 @@
 #ifndef __HBEM_MATRIX_H
 #define __HBEM_MATRIX_H
 
-#include <cstdint>
+#include <map>
+#include "container.h"
 
 
 
@@ -15,19 +16,25 @@ namespace HBEM {
 
     public:
 
-      Matrix( uint64_t size ) ;
       Matrix( void ) ;
      ~Matrix( void ) ;
 
       int Compress( double threshold ) ;
+      int Factorise( void ) ;
       int Solve( Vector &x, const Vector &f ) ;
-      void Resize( uint64_t size ) ;
 
-      double& operator()( uint64_t row, uint64_t col ) ;
+      void Zero( void ) ;
+      void Clear( void ) ;
+      void Reset( void ) ;
+
+      int64_t Size( void ) const ;
+
+      double& operator()( uint32_t row, uint32_t col ) ;
 
     private:
 
-      void Create( uint64_t size ) ;
+      int CompressArrays( double threshold ) ;
+      int ResizeArrays( uint64_t newlength ) ;
 
     private:
 
@@ -36,7 +43,11 @@ namespace HBEM {
       int64_t  *Ai ;
       int64_t  *Ap ;
 
-      uint64_t  cols ;
+      uint32_t  size ;
+
+      void     *LU ;
+
+      std::map< uint64_t, double > raw ;
 
   } ;
 
