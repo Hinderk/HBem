@@ -47,6 +47,8 @@
 #define HBEM_NO_DOMAIN_DATA_READ 1420
 #define HBEM_NO_INPUT_FILES_SPECIFIED 1430
 #define HBEM_MULTIPLE_EXTERIOR_DOMAINS 1440
+#define HBEM_SINGULAR_MATRIX 1450
+#define HBEM_NO_CONVERGENCE 1460
 
 
 #define HBEM_MAX_FILE_PATH_LENGTH  1024   // Size of buffer employed to
@@ -61,8 +63,13 @@
 
 #define HBEM_DEFAULT_VERBOSITY        8   // Default verbosity level
 
-#define HBEM_SIZE_THRESHOLD ( 1 << 16 )   // Limit the total number of
+#define HBEM_SIZE_THRESHOLD ( 1 << 20 )   // Limit the total number of
                                           // degrees of freedom
+
+#define HBEM_DENSE_LIMIT        8192      // Use a compressed matrix if there
+                                          // are more panels than this
+#define HBEM_DENSE_MAXIMUM ( 1 << 15 )    // Never create a dense matrix if
+                                          // there are more panels than this
 
 #define HBEM_SHELL_ENV_SEARCHPATH   "HBEM_FILE_SEARCH_PATH"
 #define HBEM_PLUGIN_DIRECTORY       "HBEM_PLUGIN_SEARCH_PATH"

@@ -17,6 +17,21 @@ enum PlotMode {
 
 
 
+// The deviation between two sets of area data & the position at which
+// the maximal deviation has been observed:
+
+struct Deviation {
+
+  double  mean ;
+  double  maximum ;
+
+  double  x ;
+  double  y ;
+
+} ;
+
+
+
 class AreaData {
 
   friend class MeshData ;
@@ -30,6 +45,7 @@ class AreaData {
     void Resize( double MeshWidth, double MeshHeight ) ;
     void ClearCorners( void ) ;
     void SetCorner( double xval, double yval ) ;
+    int Compare( const AreaData &A0, Deviation &D ) const ;
     int Write( const char *File , PlotMode = VISIT ) const ;
     int WriteVisit( const char *File ) const ;
     int WriteGnuplot( const char *File ) const ;
