@@ -43,9 +43,9 @@ int Open( FILE       *&Handle    ,        // handle for the opened file
     }
     strcpy( FileName + 1, Prefix ) ;
     FileName[ 0 ] = '/' ;
-    if ( SearchPath == NULL )
+    if ( SearchPath == NULL || *SearchPath == '\0' )
       SearchPath = getenv( _SHELL_ENV_SEARCHPATH ) ;
-    if ( SearchPath == NULL )
+    if ( SearchPath == NULL || *SearchPath == '\0' )
     {
       WorkingArray[ 0 ] = '.' ;
       strcpy( WorkingArray + 1, NameArray ) ;

@@ -4,6 +4,7 @@
 
 #include <float.h>
 #include <time.h>
+#include <cmath>
 #include <iomanip>
 #include <fstream>
 
@@ -59,6 +60,39 @@ void AreaData::SetCorner( double xval, double yval )
   xo = xval > xo ? xval : xo ;
   ya = yval < ya ? yval : ya ;
   yo = yval > yo ? yval : yo ;
+}
+
+
+
+// Both sets of data must have been computed for the same grid. Any points
+// outside of the domains are ignored.
+
+int AreaData::Compare( const AreaData &A0, Deviation &D ) const
+{
+  if ( rows != A0.rows || columns != A0.columns )
+    return HBEM_INSUFFICIENT_AREADATA ;
+  D = { 0.0, 0.0, xa, ya } ;
+  uint64_t count = 0 ;
+  for ( uint32_t n = 0 ; n < columns ; n ++ )
+  {
+    for ( uint32_t m = 0 ; m < rows ; m ++ )
+    {
+      const uint64_t k = (uint64_t) n * rows + m ;
+      const double delta = fabs( potential[ k ] - A0.potential[ k ] ) ;
+      if ( !std::isfinite( delta ) )  continue ;
+      count ++ ;
+      D.mean += delta ;
+      if ( delta > D.maximum )
+      {
+        D.maximum = delta ;
+        D.x = xa + n * dx ;
+        D.y = ya + m * dy ;
+      }
+    }
+  }
+  if ( count == 0 )  return HBEM_INSUFFICIENT_AREADATA ;
+  D.mean /= count ;
+  return 0 ;
 }
 
 

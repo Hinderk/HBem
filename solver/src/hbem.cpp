@@ -15,6 +15,50 @@ using namespace HBEM ;
 
 
 
+// Solve the problem once more with panels twice as long & compare the result
+// to the area data "Area" computed from the mesh "M0". The deviation is a
+// measure of the error caused by the finite size of the panels. The matrix "A"
+// is overwritten in order to avoid another allocation of memory.
+
+static int EstimateAccuracy( DomainData &BEMData, const MeshData &M0,
+                             const AreaData &Area, double panelsize,
+                             double width, Matrix &A, Deviation &D )
+{
+  MeshData M1 ;
+  const int Level = BEMData.ChangeLogLevel( HBEM_NO_WARNING_MESSAGES ) ;
+  int error = BEMData.CreateMesh( M1, 2.0 * panelsize ) ;
+  BEMData.ChangeLogLevel( Level ) ;
+  if ( error )  return error ;
+
+  // Each edge is made up of two panels at least. Hence, the number of panels
+  // may hardly change if the mesh is very coarse already.
+
+  if ( 3 * M1.PanelCount() > 2 * M0.PanelCount() )
+    return HBEM_INSUFFICIENT_AREADATA ;
+  Vector x ;
+  error = HBEM_NO_CONVERGENCE ;
+  if ( M1.PanelCount() > HBEM_DENSE_LIMIT )
+  {
+    SolverData S ;
+    error = M1.SolveCompressed( x, S ) ;
+  }
+  if ( error == HBEM_NO_CONVERGENCE && M1.PanelCount() <= HBEM_DENSE_MAXIMUM )
+  {
+    Vector y, f ;
+    error = M1.Assemble( A, f ) ;
+    if ( error )  return error ;
+    error = A.Solve( y, f ) ;
+    if ( error )  return error ;
+    M1.Expand( x, y ) ;
+  }
+  if ( error )  return error ;
+  AreaData Coarse( width, width ) ;
+  error = M1.ComputeAreaData( Coarse, x ) ;
+  return error ? error : Area.Compare( Coarse, D ) ;
+}
+
+
+
 int main( int argc, const char *argv[] )
 {
   StopWatch T0 ;
@@ -27,8 +71,8 @@ int main( int argc, const char *argv[] )
   int LOGFILE = Opts -> AddOption( "", "-l", "--log", "file" ) ;
   int PLUGIN = Opts -> AddOption( "", "-m", "--modulepath", "path" ) ;
   int SEARCH = Opts -> AddOption( ".", "-s", "--searchpath", "path" ) ;
-  int MESH = Opts -> AddOption( 0.05d, "-w", "--meshsize", "width" ) ;
-  int WIDTH = Opts -> AddOption( 0.01d, "-p", "--panelsize", "length" ) ;
+  int MESH = Opts -> AddOption( double( 0.05 ), "-w", "--meshsize", "width" ) ;
+  int WIDTH = Opts -> AddOption( double( 0.01 ), "-p", "--panelsize", "length" ) ;
   int MODULE = Opts -> AddOption( false, "-u", "--usemodules" ) ;
   int USAGE = Opts -> AddOption( false, "-?", "--help" ) ;
   Opts -> UseDefault( LOGLVL, true ) ;
@@ -103,12 +147,16 @@ int main( int argc, const char *argv[] )
   T0.Stop() ;
   T0.Continue() ;
   Opts -> QueryOption( Opt, WIDTH ) ;
+  const double panelsize = Opt ;
   MeshData M0 ;
   fprintf( Log, "\n\n#I Creating the surface mesh ..." ) ;
-  int error = BEMData.CreateMesh( M0, Opt ) ;
+  int error = BEMData.CreateMesh( M0, panelsize ) ;
   if ( error > 0 )
   {
-    fprintf( Log, "\n#E Mesh data inconsistent -- Aborting." ) ;
+    if ( error == HBEM_SIZE_LIMIT_EXCEEDED )
+      fprintf( Log, "\n#E Too many panels, increase their size -- Aborting." ) ;
+    else
+      fprintf( Log, "\n#E Mesh data inconsistent -- Aborting." ) ;
     if ( Out )  fclose( Out ) ;
     return error ;
   }
@@ -116,27 +164,75 @@ int main( int argc, const char *argv[] )
   fprintf( Log, "\n\n#I Elapsed time: %i ms", T0.RealTime() / 1000 ) ;
   T0.Stop() ;
   T0.Continue() ;
-  fprintf( Log, "\n\n#I Assembling the BEM matrix ..." ) ;
   Matrix A ;
-  Vector x, f ;
-  error = M0.Assemble( A, f ) ;
-  if ( error > 0 )
+  Vector x, y, f ;
+  bool solved = false ;
+  if ( M0.PanelCount() > HBEM_DENSE_LIMIT )
   {
-    fprintf( Log, "\n#E Memory allocation problems -- Aborting." ) ;
-    if ( Out )  fclose( Out ) ;
-    return error ;
+    const uint64_t count = M0.PanelCount() ;
+    const double dense = 8e-9 * count * count ;
+    SolverData S ;
+    fprintf( Log, "\n\n#I Solving the compressed BEM equations ..." ) ;
+    fflush( Log ) ;
+    error = M0.SolveCompressed( x, S ) ;
+    solved = error == 0 ;
+    if ( solved || error == HBEM_NO_CONVERGENCE )
+    {
+      fprintf( Log, "\n#I -- Number of panels:  %i", (int) count ) ;
+      fprintf( Log, "\n#I -- Matrix storage:  %.3g GB", 1e-9 * S.storage ) ;
+      fprintf( Log, "  (uncompressed: %.3g GB)", dense ) ;
+      fprintf( Log, "\n#I -- Iterations:  %i", S.steps ) ;
+      fprintf( Log, "\n#I -- Residual:  %.2g", S.residual ) ;
+    }
+    if ( solved )
+      fprintf( Log, "\n#I Linear BEM equations solved." ) ;
+    else if ( error == HBEM_NO_CONVERGENCE && count <= HBEM_DENSE_MAXIMUM )
+      fprintf( Log, "\n#A No convergence -- Using the LR factorisation." ) ;
+    else
+    {
+      if ( error == HBEM_COLLOCATION_MATRIX_BROKEN )
+        fprintf( Log, "\n#E Boundary conditions inconsistent -- Aborting." ) ;
+      else
+        fprintf( Log, "\n#E Linear BEM equations unsolvable -- Aborting." ) ;
+      if ( Out )  fclose( Out ) ;
+      return error ;
+    }
+    fprintf( Log, "\n\n#I Elapsed time: %i ms", T0.RealTime() / 1000 ) ;
+    T0.Stop() ;
+    T0.Continue() ;
   }
-  fprintf( Log, "\n#I Matrix assembly successful." ) ;
-  fprintf( Log, "\n\n#I Elapsed time: %i ms", T0.RealTime() / 1000 ) ;
-  T0.Stop() ;
-  T0.Continue() ;
-  fprintf( Log, "\n\n#I Computing the LR factorisation ..." ) ;
-  error = A.Solve( x, f ) ;
-  fprintf( Log, "\n#I Factorisation complete." ) ;
-  fprintf( Log, "\n#I Linear BEM equations solved." ) ;
-  fprintf( Log, "\n\n#I Elapsed time: %i ms", T0.RealTime() / 1000 ) ;
-  T0.Stop() ;
-  T0.Continue() ;
+  if ( !solved )
+  {
+    fprintf( Log, "\n\n#I Assembling the BEM matrix ..." ) ;
+    error = M0.Assemble( A, f ) ;
+    if ( error > 0 )
+    {
+      if ( error == HBEM_COLLOCATION_MATRIX_BROKEN )
+        fprintf( Log, "\n#E Boundary conditions inconsistent -- Aborting." ) ;
+      else
+        fprintf( Log, "\n#E Memory allocation problems -- Aborting." ) ;
+      if ( Out )  fclose( Out ) ;
+      return error ;
+    }
+    fprintf( Log, "\n#I Matrix assembly successful." ) ;
+    fprintf( Log, "\n\n#I Elapsed time: %i ms", T0.RealTime() / 1000 ) ;
+    T0.Stop() ;
+    T0.Continue() ;
+    fprintf( Log, "\n\n#I Computing the LR factorisation ..." ) ;
+    error = A.Solve( y, f ) ;
+    if ( error > 0 )
+    {
+      fprintf( Log, "\n#E Linear BEM equations unsolvable -- Aborting." ) ;
+      if ( Out )  fclose( Out ) ;
+      return error ;
+    }
+    M0.Expand( x, y ) ;
+    fprintf( Log, "\n#I Factorisation complete." ) ;
+    fprintf( Log, "\n#I Linear BEM equations solved." ) ;
+    fprintf( Log, "\n\n#I Elapsed time: %i ms", T0.RealTime() / 1000 ) ;
+    T0.Stop() ;
+    T0.Continue() ;
+  }
   fprintf( Log, "\n\n#I Recovering volume data ..." ) ;
   Opts -> QueryOption( Opt, MESH ) ;
   const double width = Opt ;
@@ -152,6 +248,23 @@ int main( int argc, const char *argv[] )
   fprintf( Log, "\n#I -- File name: %s", (const char *) Opt ) ;
   Area.Write( Opt, GNUPLOT ) ;
   fprintf( Log, "\n#I Output file created." ) ;
+  fprintf( Log, "\n\n#I Elapsed time: %i ms", T0.RealTime() / 1000 ) ;
+  T0.Stop() ;
+  T0.Continue() ;
+  fprintf( Log, "\n\n#I Estimating the accuracy ..." ) ;
+  fflush( Log ) ;
+  Deviation D ;
+  error = EstimateAccuracy( BEMData, M0, Area, panelsize, width, A, D ) ;
+  if ( error )
+    fprintf( Log, "\n#A -- No estimate available, error code: %i", error ) ;
+  else
+  {
+    fprintf( Log, "\n#I -- Deviation from the solution for" ) ;
+    fprintf( Log, " panel size %g:", 2.0 * panelsize ) ;
+    fprintf( Log, "\n#I -- -- Mean:     %.2g", D.mean ) ;
+    fprintf( Log, "\n#I -- -- Maximum:  %.2g", D.maximum ) ;
+    fprintf( Log, "  at (%g,%g)", D.x, D.y ) ;
+  }
   fprintf( Log, "\n\n#I Elapsed time: %i ms", T0.RealTime() / 1000 ) ;
   T0.Stop() ;
   fprintf( Log, "\n\n#I Total elapsed time: %i ms\n", T0.RealTime()/1000 ) ;

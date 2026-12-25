@@ -11,6 +11,8 @@ namespace HBEM {
   class Vector ;
 
 
+  // A dense square matrix with its coefficients stored column by column
+
   class Matrix {
 
     public:
@@ -19,24 +21,23 @@ namespace HBEM {
       Matrix( void ) ;
      ~Matrix( void ) ;
 
-      int Compress( double threshold ) ;
+      Matrix( const Matrix & ) = delete ;
+      Matrix& operator=( const Matrix & ) = delete ;
+
+      int Resize( uint64_t size ) ;
+
+      // The coefficients are replaced by the LR factors of the matrix!
+
       int Solve( Vector &x, const Vector &f ) ;
-      void Resize( uint64_t size ) ;
 
       double& operator()( uint64_t row, uint64_t col ) ;
 
     private:
 
-      void Create( uint64_t size ) ;
-
-    private:
-
       double   *Ax ;
 
-      int64_t  *Ai ;
-      int64_t  *Ap ;
-
       uint64_t  cols ;
+      uint64_t  reserved ;     // Number of coefficients allocated
 
   } ;
 
