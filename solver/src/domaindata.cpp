@@ -13,6 +13,9 @@
 #ifdef _WIN32
   #include "windows/getline.h"
   #include "windows/dirent.h"
+#else
+  #include <dirent.h>
+  #include <sys/stat.h>
 #endif
 
 

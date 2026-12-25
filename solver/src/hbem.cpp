@@ -27,8 +27,8 @@ int main( int argc, const char *argv[] )
   int LOGFILE = Opts -> AddOption( "", "-l", "--log", "file" ) ;
   int PLUGIN = Opts -> AddOption( "", "-m", "--modulepath", "path" ) ;
   int SEARCH = Opts -> AddOption( ".", "-s", "--searchpath", "path" ) ;
-  int MESH = Opts -> AddOption( 0.05d, "-w", "--meshsize", "width" ) ;
-  int WIDTH = Opts -> AddOption( 0.01d, "-p", "--panelsize", "length" ) ;
+  int MESH = Opts -> AddOption( double( 0.05 ), "-w", "--meshsize", "width" ) ;
+  int WIDTH = Opts -> AddOption( double( 0.01 ), "-p", "--panelsize", "length" ) ;
   int MODULE = Opts -> AddOption( false, "-u", "--usemodules" ) ;
   int USAGE = Opts -> AddOption( false, "-?", "--help" ) ;
   Opts -> UseDefault( LOGLVL, true ) ;

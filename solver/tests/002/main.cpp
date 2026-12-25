@@ -92,7 +92,7 @@ static double SL0( const Point2D q, const PointData &p )
 static double SL00( double PanelSize )
 {
   constexpr double S0 = 0.5 / M_PI ;
-  constexpr double L0 = 1.0 - log( 0.5 ) ;
+  const double L0 = 1.0 - log( 0.5 ) ;
   return S0 * ( L0 - log( PanelSize ) ) * PanelSize ;
 }
 

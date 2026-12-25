@@ -1,4 +1,6 @@
 
+#include <cstddef>
+
 #include "vector.h"
 
 using namespace HBEM ;
