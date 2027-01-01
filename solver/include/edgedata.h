@@ -2,8 +2,10 @@
 #ifndef __HBEM_EDGEDATA_H
 #define __HBEM_EDGEDATA_H
 
-#include "container.h"
 #include <float.h>
+
+#include "container.h"
+#include "position.h"
 
 
 

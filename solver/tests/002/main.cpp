@@ -22,7 +22,7 @@ static double DLG( const Point2D q, const PointData &p )
   const double z = p.panelsize * delta / ( dx * dx + dy * dy - rh2 ) ;
   const double z2 = z * z ;
 //  return D0 * z * ( 1 - z2 / 3 + z2 * z2 / 5 ) ;
-  return D0 * z * ( 1 - z * z / 3 ) ;
+  return D0 * z * ( 1 - z2 / 3 ) ;
 }
 
 
@@ -115,15 +115,16 @@ int main( int argc, const char *argv[] )
                   { -5, -4 }, { 1.9999, -4 }, { 2.0001, -4 }, { 2, 0 } } ;
   for ( const auto &Q : P )
   {
-    std::cout << "# DL Point data:  {" << Q.x << "," << Q.y << "}\n" ;
+    std::cout << "# -- Point data:  {" << Q.x << "," << Q.y << "}\n\n" ;
     std::cout << "# DL Result: " << DL( Q, PD ) << "\n" ;
     std::cout << "# DL T1 Result: " << DLT1( Q, PD ) << "\n" ;
     std::cout << "# DL Approximation: " << DL0( Q, PD ) << "\n" ;
     std::cout << "# DL Gregory Reihe: " << DLG( Q, PD ) << "\n\n" ;
-//    std::cout << "# SL Point data:  {" << Q.x << "," << Q.y << "}\n" ;
-//    std::cout << "# SL Result: " << SL( Q, PD ) << "\n" ;
-//    std::cout << "# SL(0) Approximation: " << SL0( Q, PD ) ;
-//    std::cout << "  --  " << SL00( PD.panelsize ) << "\n\n" ;
+    std::cout << "# SL Result: " << SL( Q, PD ) << "\n" ;
+    std::cout << "# SL(0) Approximation: " << SL0( Q, PD ) << "\n\n" ;
+    std::cout << "# -- ---------------------\n\n" ;
   }
+  std::cout << "# SL Result at midpoint: " << SL( PD.midpoint, PD ) ;
+  std::cout << "\n# SL exact value: " << SL00( PD.panelsize ) << "\n\n" ;
   return 0 ;
 }

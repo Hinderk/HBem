@@ -1,0 +1,30 @@
+.type:
+hbem-domain-data
+.format:
+1.0
+.name:
+BEM Test 02
+.created:
+08/21/26 -- 16:32:54
+.points:
+1  -4.0  -4.0
+2  +4.0  -4.0
+3  +4.0  +4.0
+4  -4.0  +4.0
+.segment:
+1
+.material:
+4
+.vertices:
+1 2 3 4 1
+.domain:
+1
+.constant:
+1.0
+.boundary:
+1
+.evaluate:
+BC_C
+.segments:
+1
+.end

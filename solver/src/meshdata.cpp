@@ -10,6 +10,8 @@
 #include "areadata.h"
 #include "meshdata.h"
 
+#include <alglib/solvers.h>
+
 using namespace HBEM ;
 using namespace std ;
 
@@ -48,19 +50,21 @@ static double DL( const Point2D &q, const PointData &p )
 
 
 
-
 MeshData::MeshData( int Verbosity, FILE *Out ) :
 
   LogLevel( Verbosity ) ,
   Log( Out ) ,
+  Name() ,
   xa( + DBL_MAX ) ,
   xo( - DBL_MAX ) ,
   ya( + DBL_MAX ) ,
   yo( - DBL_MAX ) ,
   hmin( DBL_MAX ) ,
+  range( 2.0 ) ,         // TODO: Find a way to compute this value ...
+  xmax( 0 ) ,
+  ymax( 0 ) ,
   Panel() ,
   Edge() ,
-  Cluster() ,
   ExteriorDomain( 0 ) {}
 
 
@@ -69,10 +73,11 @@ void MeshData::Clear( void )
 {
   Panel.clear() ;
   Edge.clear() ;
-  Cluster.clear() ;
   xa = ya = DBL_MAX ;
   xo = yo = - DBL_MAX ;
   hmin = DBL_MAX ;
+  xmax = 0 ;
+  ymax = 0 ;
   ExteriorDomain = 0 ;
 }
 
@@ -119,106 +124,163 @@ void MeshData::AddPanelWidth( double Width )
 bool MeshData::MatchPanel( void )
 {
   sort( Panel.begin(), Panel.end(), SegmentsOrdered ) ;
+  for ( auto &p : Panel )
+  {
+    uint32_t X = ( FLT_EPSILON + p.midpoint.x - xa ) / hmin ;
+    uint32_t Y = ( FLT_EPSILON + p.midpoint.y - ya ) / hmin ;
+    p.Z = { X, Y } ;
+  }
   PointData *p0 = NULL ;
   for ( auto &p : Panel )
   {
-    PointData *pold = p0 ;
-    p0 = &p ;
-    if ( pold )
+    if ( p0 )
     {
-      if ( SegmentsOrdered( *pold, p ) )  continue ;
-      p.bc_ok = true ;
-      p.match = pold -> index ;
-      pold -> bc_ok = true ;
-      pold -> match = p.index ;
-      p.epsilon_m = pold -> epsilon ;
-      pold -> epsilon_m = p.epsilon ;
+      if ( ! SegmentsOrdered( *p0, p ) )
+      {
+        p.bc_ok = true ;
+        p.match = p0 -> index ;
+        p0 -> bc_ok = true ;
+        p0 -> match = p.index ;
+        p.epsilon_m = p0 -> epsilon ;
+        p0 -> epsilon_m = p.epsilon ;
+        p0 -> Z = min( p0 -> Z, p.Z ) ;
+        p.Z = p0 -> Z ;
+      }
     }
+    p0 = &p ;
   }
-  sort( Panel.begin(), Panel.end() ) ;
   bool BCok = true ;
-  for ( const auto &p : Panel )  BCok &= p.bc_ok ;
+  for ( auto &p : Panel )  BCok &= p.bc_ok ;
   return BCok ;
 }
 
 
 
-int MeshData::PerformPanelClustering( void )
+int MeshData::SetBitCount( void )
 {
-  const double nx = ( xo - xa ) / hmin ;
-  const double ny = ( yo - ya ) / hmin ;
+  const double nx = 2 + ( xo - xa ) / hmin ;
+  const double ny = 2 + ( yo - ya ) / hmin ;
   if ( FLT_EPSILON < hmin && 0 < nx && 0 < ny )
   {
-    const uint32_t level = log2( max( nx, ny ) ) ;
-    if ( level < 32 )
-    {
-      vector< uint32_t > Position( Panel.size() ) ;
-      Cluster.clear() ;
-      PanelData pd = { 0, 0 } ;
-      for ( const auto &p : Panel )
-      {
-        uint32_t X = 0.5 + ( p.midpoint.x - xa ) / hmin ;
-        uint32_t Y = 0.5 + ( p.midpoint.y - ya ) / hmin ;
-        uint32_t L = 0x1 << level ;
-        while ( L )
-        {
-          pd.key <<= 1 ;
-          pd.key += ( L <= X ) ;
-          X &= L - 1 ;
-          pd.key <<= 1 ;
-          pd.key += ( L <= Y ) ;
-          Y &= L - 1 ;
-          L >>= 1 ;
-        }
-        Cluster.push_back( pd ) ;
-        pd.key = 0 ;
-        Position[ p.index ] = pd.panel ++ ;
-      }
-      sort( Cluster.begin(), Cluster.end() ) ;
-      uint32_t dofindex = 0 ;
-      for ( const auto &cl : Cluster )
-      {
-        PointData &P = Panel[ cl.panel ] ;
-        if ( P.index == P.match )
-        {
-          P.index = dofindex ;
-          P.match = dofindex ;
-          dofindex += 2 ;
-        }
-        else if ( P.index < P.match )
-        {
-          PointData &M = Panel[ Position[ P.match ] ] ;
-          M.match = dofindex ;
-          P.index = dofindex ;
-          dofindex += 2 ;
-          M.index = dofindex ;
-          P.match = dofindex ;
-          dofindex += 2 ;
-        }
-      }
-      return 0 ;
-    }
+    return ZKey::SetKeyLength( log2( max( nx, ny ) ) ) ;
   }
   return HBEM_ILLEGAL_PANEL_WIDTH ;
 }
 
 
 
+void MeshData::AssignDOFIndices( void )
+{
+  vector< uint32_t > Position( Panel.size() ) ;
+  sort( Panel.begin(), Panel.end(), ZKeysOrdered ) ;
+  uint32_t counter = 0 ;
+  for ( auto &p : Panel )  Position[ p.index ] = counter ++ ;
+  uint32_t dofindex = 0 ;
+  for ( auto &P : Panel )
+  {
+    if ( P.index == P.match )
+    {
+      P.index = dofindex ;
+      P.match = dofindex ;
+      dofindex += 2 ;
+    }
+    else if ( P.index < P.match )
+    {
+      PointData &M = Panel[ Position[ P.match ] ] ;
+      M.match = dofindex ;
+      P.index = dofindex ;
+      dofindex += 2 ;
+      M.index = dofindex ;
+      P.match = dofindex ;
+      dofindex += 2 ;
+    }
+  }
+}
+
+
+
 int MeshData::Assemble( Matrix &A, Vector &f ) const
 {
-  const uint32_t ntotal = 2 * Panel.size() ;
+  const uint32_t R0 = max( range / hmin, 5.0 ) ;
+  const uint32_t ntotal = Panel.size() ;
   A.Reset() ;
-  f.Resize( ntotal ) ;
+  f.Resize( 2 * ntotal ) ;
+  ZKey lokey[ 64 ] ;
+  ZKey hikey[ 64 ] ;
+  uint32_t lopos[ 64 ] ;
+  uint32_t hipos[ 64 ] ;
   uint32_t nc = 0 ;
-  for ( const auto &c : Cluster )
+  for ( const auto &P : Panel )
   {
-    const auto &P = Panel[ c.panel ] ;
-    for ( const auto &Q : Panel )
+    int sp = 1 ;
+    const ZKey ZL = P.Z.down( R0 - 1 ) ;
+    const ZKey ZH = P.Z.up( R0 - 1 ) ;
+    lokey[ 0 ] = ZL ;
+    hikey[ 0 ] = ZH ;
+    lopos[ 0 ] = 0 ;
+    hipos[ 0 ] = ntotal ;
+    while ( sp -- )
     {
-      if ( P.domain == Q.domain )
+      uint32_t n = lopos[ sp ] ;
+      uint32_t N = hipos[ sp ] ;
+      if ( N < 8 + n )
       {
-        A( nc, Q.index ) = DL( P.midpoint, Q ) ;
-        A( nc, Q.index + 1 ) = - SL( P.midpoint, Q ) ;
+        for ( ; n < N ; n ++ )
+        {
+          const PointData &Q = Panel[ n ] ;
+          if ( P.domain == Q.domain )
+          {
+//            if ( P.Z.dist( Q.Z ) < R0 )
+            if ( P.Z.dist( Q.Z ) < 10 )      // Preconditioner only!
+            {
+              A( nc, Q.index ) = DL( P.midpoint, Q ) ;
+              A( nc, Q.index + 1 ) = - SL( P.midpoint, Q ) ;
+            }
+          }
+        }
+      }
+      else
+      {
+        uint32_t m = ( n + N ) >> 1 ;
+        const ZKey Z0 = Panel[ m ].Z ;
+        const ZKey Z1 = hikey[ sp ] ;
+        while ( m > n && Panel[ m - 1 ].Z == Z0 )  m -- ;
+        if ( Z0 < lokey[ sp ] )
+          lopos[ sp ++ ] = m ;
+        else if ( Z1 < Z0 )
+          hipos[ sp ++ ] = m ;
+        else
+        {
+          if ( Z0.dist( P.Z ) < R0 )
+          {
+            const PointData *Q = &Panel[ m ] ;
+            hipos[ sp ] = m ;
+            hikey[ sp ++ ] = Z0 ;
+            while ( m < N && Q -> Z == Z0 )
+            {
+              if ( P.domain == Q -> domain )
+              {
+                A( nc, Q -> index ) = DL( P.midpoint, *Q ) ;
+                A( nc, Q -> index + 1 ) = - SL( P.midpoint, *Q ) ;
+              }
+              Q = &Panel[ ++ m ] ;
+            }
+            lokey[ sp ] = Z0 ;
+            hikey[ sp ] = Z1 ;
+            lopos[ sp ] = m ;
+            hipos[ sp ++ ] = N ;
+          }
+          else    // The key Z0 is outside the search area ...
+          {
+            hipos[ sp ] = m ;
+            hikey[ sp ++ ] = Z0.Zmax( ZL, ZH ) ;
+            lokey[ sp ] = Z0.Zmin( ZL, ZH ) ;
+            hikey[ sp ] = Z1 ;
+            while ( m < N && Panel[ ++ m ].Z == Z0 ) ;
+            lopos[ sp ] = m ;
+            hipos[ sp ++ ] = N ;
+          }
+        }
       }
     }
     if ( P.index < P.match )      // Don't visit interface
@@ -240,7 +302,7 @@ int MeshData::Assemble( Matrix &A, Vector &f ) const
     nc ++ ;
   }
   int state = A.Compress( FLT_EPSILON ) ;
-  return nc == ntotal ? state : HBEM_COLLOCATION_MATRIX_BROKEN ;
+  return nc == 2 * ntotal ? state : HBEM_COLLOCATION_MATRIX_BROKEN ;
 }
 
 
@@ -291,6 +353,41 @@ void MeshData::ComputeProduct( Vector &x, const Vector &in ) const
     else if ( P.index == P.match )
     {
       x( nc ++ ) = P.c0 * in( P.index ) + P.c1 * in( P.index + 1 ) ;
+    }
+  }
+}
+
+
+
+void MeshData::ComputeTransposed( Vector &x, const Vector &in ) const
+{
+  uint32_t nc = 0 ;
+  x = 0.0 ;
+  for ( const auto &P : Panel )
+  {
+    for ( const auto &Q : Panel )
+    {
+      if ( P.domain == Q.domain )
+      {
+        x( Q.index ) += DL( P.midpoint, Q ) * in( nc ) ;
+        x( Q.index + 1 ) -= SL( P.midpoint, Q ) * in( nc ) ;
+      }
+    }
+    nc ++ ;
+    if ( P.index < P.match )  // Don't visit interface panels twice
+    {
+      x( P.index ) += in( nc ) ;
+      x( P.match ) -= in( nc ) ;
+      nc ++ ;
+      x( P.index + 1 ) += P.epsilon * in( nc ) ;
+      x( P.match + 1 ) += P.epsilon_m * in( nc ) ;
+      nc ++ ;
+    }
+    else if ( P.index == P.match )
+    {
+      x( P.index ) += P.c0 * in( nc ) ;
+      x( P.index + 1 ) += P.c1 * in( nc ) ;
+      nc ++ ;
     }
   }
 }
@@ -361,11 +458,12 @@ int MeshData::Query( const Point2D &p0, vector< Position > &loc ) const
 
 
 
-int MeshData::ComputeAreaData( AreaData &A0, const Vector &x ) const
+int MeshData::ComputeAreaData( AreaData &A0, const Vector &x )
 {
   A0.name = Name ;
   if ( A0.dx < FLT_EPSILON || A0.dy < FLT_EPSILON )
     return HBEM_INSUFFICIENT_AREADATA ;
+  sort( Panel.begin(), Panel.end() ) ;
   A0.SetCorner( xa, ya ) ;
   A0.SetCorner( xo, yo ) ;
   A0.columns = 2 + ( A0.xo - A0.xa ) / A0.dx ;
@@ -462,20 +560,60 @@ int32_t MeshData::LeftIndex( const Position &pos ) const
 }
 
 
-int MeshData::Solve( Vector &x ) const
+
+int MeshData::Solve( Vector &x, Matrix &M, const Vector &b ) const
 {
+  using namespace alglib ;
   char buffer[ 80 ] ;
-  Vector b, r, r0, u, p, q, y ;
-  int state = AssembleRHS( b ) ;
+  real_1d_array rb, rp, ry ;
+//  Vector p( b.Size() ) ;
+  Vector y( b.Size() ) ;
+  rb.attach_to_ptr( b.Size(), b.f ) ;
+//  rp.attach_to_ptr( b.Size(), p.f ) ;
+  rp.attach_to_ptr( b.Size(), x.f ) ;
+  ry.attach_to_ptr( b.Size(), y.f ) ;
+  sparsesolverstate state ;
+  sparsesolvercreate( b.Size(), state ) ;
+  sparsesolversetalgogmres( state, 10 ) ;
+  sparsesolversetcond( state, 1e-4, 2500 ) ;
+
+  sparsesolveroocstart( state, rb ) ;
+  while( sparsesolverooccontinue( state ) )
+  {
+    ae_int_t request ;
+    sparsesolveroocgetrequestinfo( state, request ) ;
+    if ( request == 0 )
+    {
+      sparsesolveroocgetrequestdata( state, rp ) ;
+//      M.Solve( x, p ) ;
+      ComputeProduct( y, x ) ;
+    }
+    sparsesolveroocsendresult( state, ry ) ;
+  }
+  sparsesolverreport report ;
+  sparsesolveroocstop( state, rp, report ) ;
+  printf( "\n#I -- Termination Type: %li", report.terminationtype ) ;
+  printf( "\n#I --  Iteration Count: %li", report.iterationscount ) ;
+  printf( "\n#I -- Evaluation Count: %li", report.nmv ) ;
+  printf( "\n#I --         Residual: %f", sqrt( report.r2 ) ) ;
+//  M.Solve( x, p ) ;
+  return 0 ;
+
+
+
+
+/*
+  Vector r, r0, u, p, q, y ;
   if ( state )  return state ;
   double alpha, beta, rho ;
-  y = x = b ;
+//  y = x = b ;
+  y = b ;
   ComputeProduct( y, x ) ;
   r = b ;
   r.Update( y, -1.0 ) ;
   u = p = r0 = r ;
   double sigma = r0 * r ;
-  for ( int n = 1 ; n < 100 ; n ++ )
+  for ( int n = 1 ; n < 10 ; n ++ )
   {
     snprintf( buffer, 80, "Iteration: %i", n ) ;
     LogInfo( buffer, 1 ) ;
@@ -484,7 +622,6 @@ int MeshData::Solve( Vector &x ) const
       LogAlert( "Sigma too small -- Aborting.", 2 ) ;
       return HBEM_CGS_ITERATION_FAILURE ;
     }
-    /*
     ComputeProduct( y, p ) ;
     alpha = sigma / ( r0 * y ) ;
     q = u ;
@@ -504,13 +641,13 @@ int MeshData::Solve( Vector &x ) const
     LogInfo( buffer, 2 ) ;
     snprintf( buffer, 80, "Beta: %f", beta ) ;
     LogInfo( buffer, 2 ) ;
-    */
     ComputeProduct( y, x ) ;
     y.Update( -1.0, b ) ;
     snprintf( buffer, 80, "Residual 1-norm: %f", y.Norm() ) ;
     LogInfo( buffer, 2 ) ;
     x.Update( y, 0.0001 ) ;
   }
+  */
   return HBEM_ITERATION_LIMIT_EXCEEDED ;
 }
 

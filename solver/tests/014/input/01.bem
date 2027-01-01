@@ -1,0 +1,46 @@
+.type:
+hbem-domain-data
+.format:
+1.0
+.name:
+Capacitor 01
+.created:
+08/19/26 -- 20:37:11
+.points:
+1  -2.0  -2.0
+2  +2.0  -2.0
+3  +2.0  +2.0
+4  -2.0  +2.0
+5  -4.0  -4.0
+6  +4.0  -4.0
+7  +4.0  +4.0
+8  -4.0  +4.0
+.segment:
+1
+.material:
+4
+.vertices:
+1 2 3 4 1
+.segment:
+2
+.material:
+8
+.vertices:
+5 6 7 8 5
+.domain:
+1
+.constant:
+1.5
+.boundary:
+1
+.evaluate:
+BC_A
+.segments:
+-1
+.boundary:
+2
+.evaluate:
+BC_B
+.segments:
++2
+.end

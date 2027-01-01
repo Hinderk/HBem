@@ -173,6 +173,24 @@ int Matrix::ResizeArrays( uint64_t newlength )
 
 
 
+Vector Matrix::operator*( const Vector &v ) const
+{
+  Vector res( size ) ;
+  uint64_t i = 0, j = 0 ;
+  while ( i < size )
+  {
+    const double vi = i < v.size ? v( i ) : 0.0 ;
+    const int64_t jmax = Ap[ ++ i ] ;
+    for ( ; j < jmax ; j ++ )
+    {
+      res.f[ Ai[ j ] ] += Ax[ j ] * vi ;
+    }
+  }
+  return res ;
+}
+
+
+
 int Matrix::Factorise( void )
 {
   if ( LU )  return 0 ;

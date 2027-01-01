@@ -3,20 +3,21 @@
 #define __HBEM_POINTDATA_H
 
 #include "container.h"
-
+#include "zkey.h"
+#include "position.h"
 
 
 
 struct PointData : public HBEM::Position {
 
-//  bool           interface ;
   bool           bc_ok ;
 
   uint64_t       index ;
   uint64_t       match ;
 
-  int32_t        segment ;
+  HBEM::ZKey     Z ;
 
+  int32_t        segment ;
   int32_t        material ;
 
   double         epsilon ;
@@ -33,6 +34,7 @@ struct PointData : public HBEM::Position {
 
 
 bool SegmentsOrdered( const PointData &p, const PointData &q ) ;
+bool ZKeysOrdered( const PointData &p, const PointData &q ) ;
 
 
 #endif     // __HBEM_POINTDATA_H

@@ -1,10 +1,12 @@
 
 #include <fstream>
 #include <sstream>
+#include <string.h>
 #include <math.h>
 #include <float.h>
 
 #include "defines.h"
+#include "position.h"
 #include "pointdata.h"
 #include "meshdata.h"
 #include "openfile.h"
@@ -13,6 +15,9 @@
 #ifdef _WIN32
   #include "windows/getline.h"
   #include "windows/dirent.h"
+#else
+  #include <sys/stat.h>
+  #include <dirent.h>
 #endif
 
 
@@ -529,7 +534,7 @@ int DomainData::Search( const char *Path )
   {
     const char *env = getenv( HBEM_SHELL_ENV_SEARCHPATH ) ;
     FilePath.clear() ;
-    if ( Path )  FilePath = env ;
+    if ( env )  FilePath = env ;
   }
   if ( FilePath.length() < HBEM_MAX_FILE_PATH_LENGTH )  return 0 ;
   return HBEM_ILLEGAL_SEARCHPATH ;
@@ -773,6 +778,11 @@ int DomainData::CreateMesh( MeshData &Mesh, double MeshWidth )
       }
       LogInfo( "Done processing patch.", 1 ) ;
     }
+    if ( Mesh.SetBitCount() )
+    {
+      LogAlert( "Panel geometry unsuitable ...", 1 ) ;
+      return HBEM_BEM_TASK_INTRACTABLE ;
+    }
     if ( Patches.size() > 0 )
     {
       LogInfo( "Identifying domain interfaces ...", 1 ) ;
@@ -844,7 +854,7 @@ int DomainData::TraceBoundary( MeshData &Mesh, Container &VertexData )
   E0.end = p1 ;
   E0.normal = { nx, ny } ;
   Mesh.AddEdge( E0 ) ;
-//  P0.interface = false ;
+  P0.Z = { 0, 0 } ;
   P0.epsilon = VertexData.epsilon ;
   P0.epsilon_m = VertexData.epsilon ;
   P0.panelsize = width ;

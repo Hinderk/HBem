@@ -1,5 +1,6 @@
 
 #include "vector.h"
+#include "matrix.h"
 #include <math.h>
 
 using namespace HBEM ;
@@ -34,6 +35,33 @@ double Vector::operator*( const Vector &v ) const
   for ( int64_t i = 0 ; i < size ; i ++ )
     res += f[ i ] * v.f[ i ] ;
   return res ;
+}
+
+
+
+Vector Vector::operator*( const Matrix &A ) const
+{
+  Vector res( A.size ) ;
+  uint64_t i = 0, j = 0 ;
+  while ( i < A.size )
+  {
+    double &rval = res.f[ i ] ;
+    const int64_t jmax = A.Ap[ ++ i ] ;
+    for ( ; j < jmax ; j ++ )
+    {
+      const double vj = A.Ai[ j ] < size ? f[ A.Ai[ j ] ] : 0.0 ;
+      rval += A.Ax[ j ] * vj ;
+    }
+  }
+  return res ;
+}
+
+
+
+Vector& Vector::operator=( double val )
+{
+  for ( int64_t i = 0 ; i < size ; i ++ )  f[ i ] = val ;
+  return *this ;
 }
 
 

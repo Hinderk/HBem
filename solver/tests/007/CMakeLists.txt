@@ -44,6 +44,7 @@
 #
 #  TARGET_LINK_LIBRARIES( ${TEST_BIN} CmdLine::CmdLine )
   TARGET_LINK_LIBRARIES( ${TEST_BIN} BEMLIB::BEMLIB )
+  TARGET_LINK_LIBRARIES( ${TEST_BIN} ALGLIB::ALGLIB )
   TARGET_LINK_LIBRARIES( ${TEST_BIN} ${UMFPACK_LIBRARY} )
 #
 ###############################################################################

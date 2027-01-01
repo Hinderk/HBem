@@ -1,7 +1,8 @@
 
 SET( SRCFILES "domaindata.cpp" "openfile.cpp" "dlfcn.cpp"
               "bemplugin.cpp" "vector.cpp" "areadata.cpp"
-              "meshdata.cpp" "pointdata.cpp" "matrix.cpp" )
+              "meshdata.cpp" "pointdata.cpp" "matrix.cpp"
+              "zkey.cpp" )
 
 # Create the target for the build system ...
 
@@ -10,6 +11,7 @@ ADD_EXECUTABLE( ${SOLVER} "hbem.cpp" )
 ADD_LIBRARY( "${LIBNAME}" OBJECT ${SRCFILES} )
 
 TARGET_LINK_LIBRARIES( ${SOLVER} ${LIBNAME} )
+TARGET_LINK_LIBRARIES( ${SOLVER} ALGLIB::ALGLIB )
 TARGET_LINK_LIBRARIES( ${SOLVER} ${UMFPACK_LIBRARY} )
 TARGET_LINK_LIBRARIES( ${SOLVER} CmdLine::CmdLine )
 

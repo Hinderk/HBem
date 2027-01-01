@@ -4,7 +4,7 @@
 
 #include "bemfunction.h"
 #include "defines.h"
-#include "export_BCB.h"
+#include "export_bcb.h"
 
 
 

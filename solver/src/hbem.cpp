@@ -17,6 +17,8 @@ using namespace HBEM ;
 
 int main( int argc, const char *argv[] )
 {
+  constexpr double msize = 0.05 ;   // default mesh size for data output
+  constexpr double psize = 0.01 ;   // largest admissible panel size
   StopWatch T0 ;
   T0.Start() ;
   std::shared_ptr<OptionParser> Opts( CreateOptionParser( argc, argv ) ) ;
@@ -27,8 +29,8 @@ int main( int argc, const char *argv[] )
   int LOGFILE = Opts -> AddOption( "", "-l", "--log", "file" ) ;
   int PLUGIN = Opts -> AddOption( "", "-m", "--modulepath", "path" ) ;
   int SEARCH = Opts -> AddOption( ".", "-s", "--searchpath", "path" ) ;
-  int MESH = Opts -> AddOption( 0.05d, "-w", "--meshsize", "width" ) ;
-  int WIDTH = Opts -> AddOption( 0.01d, "-p", "--panelsize", "length" ) ;
+  int MESH = Opts -> AddOption( msize, "-w", "--meshsize", "width" ) ;
+  int WIDTH = Opts -> AddOption( psize, "-p", "--panelsize", "length" ) ;
   int MODULE = Opts -> AddOption( false, "-u", "--usemodules" ) ;
   int USAGE = Opts -> AddOption( false, "-?", "--help" ) ;
   Opts -> UseDefault( LOGLVL, true ) ;
@@ -80,7 +82,7 @@ int main( int argc, const char *argv[] )
     int error = BEMData.Search( Opt ) ;
     if ( error > 0 )
     {
-      fprintf( Log, "\n#E Search path too long -- Aborting." ) ;
+      fprintf( Log, "\n#E Search path too long -- Aborting.\n" ) ;
       if ( Out )  fclose( Out ) ;
       return error ;
     }
@@ -92,7 +94,7 @@ int main( int argc, const char *argv[] )
     int error = BEMData.Read( Opt ) ;
     if ( error > 0 )
     {
-      fprintf( Log, "\n#E Failed to parse domain data -- Aborting." ) ;
+      fprintf( Log, "\n#E Failed to parse domain data -- Aborting.\n" ) ;
       if ( Out )  fclose( Out ) ;
       return error ;
     }
@@ -108,7 +110,7 @@ int main( int argc, const char *argv[] )
   int error = BEMData.CreateMesh( M0, Opt ) ;
   if ( error > 0 )
   {
-    fprintf( Log, "\n#E Mesh data inconsistent -- Aborting." ) ;
+    fprintf( Log, "\n#E Mesh data inconsistent -- Aborting.\n" ) ;
     if ( Out )  fclose( Out ) ;
     return error ;
   }
@@ -116,16 +118,15 @@ int main( int argc, const char *argv[] )
   fprintf( Log, "\n\n#I Elapsed time: %i ms", T0.RealTime() / 1000 ) ;
   T0.Stop() ;
   T0.Continue() ;
-  fprintf( Log, "\n\n#I Assembling the BEM matrix ..." ) ;
-//  fprintf( Log, "\n\n#I Using BiCG to solve the BEM equations ..." ) ;
+  fprintf( Log, "\n\n#I Assembling the BEM preconditioner ..." ) ;
+  M0.AssignDOFIndices() ;
   Matrix A ;
-  Vector f, x ;
-  error = M0.PerformPanelClustering() ;
-//  return 0 ;
-  error = M0.Assemble( A, f ) ;
+  Vector b ;
+//  error = M0.Assemble( A, b ) ;
+  error = M0.AssembleRHS( b ) ;
   if ( error > 0 )
   {
-    fprintf( Log, "\n#E Memory allocation problems -- Aborting." ) ;
+    fprintf( Log, "\n#E Memory allocation problems -- Aborting.\n" ) ;
     if ( Out )  fclose( Out ) ;
     return error ;
   }
@@ -133,8 +134,8 @@ int main( int argc, const char *argv[] )
   fprintf( Log, "\n\n#I Elapsed time: %i ms", T0.RealTime() / 1000 ) ;
   T0.Stop() ;
   T0.Continue() ;
-  fprintf( Log, "\n\n#I Computing the LR factorisation ..." ) ;
-  error = A.Factorise() ;
+  fprintf( Log, "\n\n#I Computing its LR factorisation ..." ) ;
+//  error = A.Factorise() ;
   if ( error > 0 )
   {
     fprintf( Log, "\n#E LR factorisation has failed -- Aborting." ) ;
@@ -145,12 +146,16 @@ int main( int argc, const char *argv[] )
   fprintf( Log, "\n\n#I Elapsed time: %i ms", T0.RealTime() / 1000 ) ;
   T0.Stop() ;
   T0.Continue() ;
-  x = f ;
-
-
-
-  error = A.Solve( x, f ) ;
-  fprintf( Log, "\n#I Factorisation complete." ) ;
+  fprintf( Log, "\n\n#I Using BiCG to solve the BEM equations ..." ) ;
+  Vector x( b.Size() ) ;
+  error = M0.Solve( x, A, b ) ;
+  if ( error > 0 )
+  {
+//    fprintf( Log, "\n#E Iteration limit exceeded -- Aborting.\n" ) ;
+    fprintf( Log, "\n#E Breakdown of BiCG iteration -- Aborting.\n" ) ;
+    if ( Out )  fclose( Out ) ;
+    return error ;
+  }
   fprintf( Log, "\n#I Linear BEM equations solved." ) ;
   fprintf( Log, "\n\n#I Elapsed time: %i ms", T0.RealTime() / 1000 ) ;
   T0.Stop() ;

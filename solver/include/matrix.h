@@ -14,10 +14,14 @@ namespace HBEM {
 
   class Matrix {
 
+    friend class Vector ;
+
     public:
 
       Matrix( void ) ;
      ~Matrix( void ) ;
+
+      Vector operator*( const Vector &v ) const ;
 
       int Compress( double threshold ) ;
       int Factorise( void ) ;
@@ -27,7 +31,7 @@ namespace HBEM {
       void Clear( void ) ;
       void Reset( void ) ;
 
-      int64_t Size( void ) const ;
+      uint32_t Size( void ) const { return size ; }
 
       double& operator()( uint32_t row, uint32_t col ) ;
 

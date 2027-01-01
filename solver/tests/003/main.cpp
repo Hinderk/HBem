@@ -18,6 +18,7 @@ int main( int argc, const char *argv[] )
   DomainData DD ;
   DD.ChangeLogLevel( 16 ) ;
   DD.Load( argv[2] ) ;
+  DD.Search( "." ) ;
   DD.Read( argv[1] ) ;
   MeshData M0 ;
   int state = DD.CreateMesh( M0, 0.5 ) ;
